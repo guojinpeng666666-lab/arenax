@@ -26,4 +26,6 @@ jobs:
           pip install -r requirements.txt httpx2
 
       - name: Run pytest
+        env:
+          ARENA_INITIAL_ADMIN_PASSWORD: admin888
         run: pytest -v
