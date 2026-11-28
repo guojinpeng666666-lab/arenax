@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>手机节点更新与一键订阅中心 | ArenaX</title>
+  <meta name="description" content="专为手机端打造的 Clash / Shadowrocket 节点更新与一键导入中心，支持极速中转、大阪原生 IP 与全网高速备用。">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect x='2' y='6' width='20' height='12' rx='6'/><path d='M6 12h4m-2-2v4m9-3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm3 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z' stroke='%23ffffff' stroke-width='1.5'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: rgba(18, 24, 38, 0.75);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --card-hover-border: rgba(99, 102, 241, 0.35);
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --accent: #06b6d4;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --glow-purple: rgba(99, 102, 241, 0.15);
+      --glow-cyan: rgba(6, 182, 212, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      overflow-x: hidden;
+      padding: 20px 16px 48px;
+    }
+
+    /* Ambient Glow Background */
+    .glow-orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(100px);
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.6;
+    }
+    .orb-1 {
+      top: -100px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 360px;
+      height: 360px;
+      background: radial-gradient(circle, var(--glow-purple) 0%, transparent 70%);
+    }
+    .orb-2 {
+      bottom: -80px;
+      right: -60px;
+      width: 280px;
+      height: 280px;
+      background: radial-gradient(circle, var(--glow-cyan) 0%, transparent 70%);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 580px;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Header */
+    .page-header {
+      text-align: center;
+      padding: 12px 0 6px;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.25);
+      border-radius: 30px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #818cf8;
+      margin-bottom: 12px;
+      backdrop-filter: blur(8px);
+    }
+    .brand-badge .dot {
+      width: 7px;
+      height: 7px;
+      background: var(--success);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--success);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 50%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 22px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .card:hover {
+      border-color: var(--card-hover-border);
+    }
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      color: #f1f5f9;
+    }
+
+    /* Main CTA Button */
+    .btn-hero {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 16px 20px;
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 1.05rem;
+      font-weight: 700;
+      border-radius: 14px;
+      border: none;
+      box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-hero:active {
+      transform: scale(0.98);
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.3);
+    }
+
+    /* Secondary Buttons */
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .btn-secondary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      color: #e2e8f0;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .btn-secondary:hover, .btn-secondary:active {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Copy Box */
+    .copy-box {
+      margin-top: 14px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .copy-url {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      color: #38bdf8;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: all;
+    }
+    .btn-copy {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(99, 102, 241, 0.2);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      color: #a5b4fc;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .btn-copy:active {
+      background: var(--success);
+      color: #ffffff;
+      border-color: var(--success);
+    }
+
+    /* Node List */
+    .node-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .node-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      transition: all 0.2s;
+    }
+    .node-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+    .node-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .node-name {
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .node-desc {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .node-tags {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .badge {
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    .badge-relay {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .badge-direct {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .badge-backup {
+      background: rgba(99, 102, 241, 0.15);
+      color: #818cf8;
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+    .node-ping {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--success);
+      text-align: right;
+    }
+
+    /* QR Code Section */
+    .qr-section {
+      text-align: center;
+      padding: 8px 0;
+    }
+    .qr-wrap {
+      display: inline-block;
+      padding: 12px;
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      margin-bottom: 10px;
+    }
+    .qr-wrap img {
+      width: 160px;
+      height: 160px;
+      display: block;
+    }
+    .qr-tip {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+    }
+
+    /* Steps */
+    .step-item {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .step-item:last-child {
+      margin-bottom: 0;
+    }
+    .step-num {
+      width: 24px;
+      height: 24px;
+      background: rgba(99, 102, 241, 0.2);
+      border: 1px solid var(--primary);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #818cf8;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .step-content {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .step-content strong {
+      color: #ffffff;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(16, 185, 129, 0.95);
+      color: #ffffff;
+      padding: 10px 20px;
+      border-radius: 30px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 99;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+    footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.15s;
+    }
+    footer a:hover {
+      color: #818cf8;
+    }
+  </style>
+</head>
+<body>
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+
+  <div class="container">
+    <!-- Header -->
+    <header class="page-header">
+      <div class="brand-badge">
+        <span class="dot"></span>
+        <span>ArenaX · 节点订阅中心</span>
+      </div>
+      <h1>手机节点更新与一键订阅</h1>
+      <p class="subtitle">专为手机端 / 平板 / 电脑端适配 · 实时同步最新节点</p>
+    </header>
+
+    <!-- Main Hero Action Card -->
+    <section class="card">
+      <div class="card-title">
+        <span>⚡</span>
+        <span>快捷导入与订阅</span>
+      </div>
+
+      <!-- One-click import button -->
+      <a href="clash://install-config?url=https%3A%2F%2Fguojinpeng.dev%2Fclash.yaml&name=GuoNodes" class="btn-hero" id="btnOneClickClash">
+        <span>🚀</span>
+        <span>一键导入到手机 Clash / Flclash</span>
+      </a>
+
+      <!-- Secondary Action Grid -->
+      <div class="btn-grid">
+        <button class="btn-secondary" id="btnCopySub">
+          <span>📋</span>
+          <span>复制订阅链接</span>
+        </button>
+        <a href="/clash.yaml" download="clash.yaml" class="btn-secondary">
+          <span>📥</span>
+          <span>下载配置文件</span>
+        </a>
+      </div>
+
+      <!-- Subscription URL Box -->
+      <div class="copy-box">
+        <span class="copy-url" id="subUrlText">https://guojinpeng.dev/clash.yaml</span>
+        <button class="btn-copy" id="btnCopySubSmall">复制</button>
+      </div>
+    </section>
+
+    <!-- QR Code Section -->
+    <section class="card qr-section">
+      <div class="card-title" style="justify-content: center;">
+        <span>📲</span>
+        <span>手机扫码快捷更新</span>
+      </div>
+      <div class="qr-wrap">
+        <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https%3A%2F%2Fguojinpeng.dev%2Fclash.yaml" alt="订阅二维码" loading="lazy">
+      </div>
+      <p class="qr-tip">用手机小火箭 (Shadowrocket) 或浏览器扫描直接导入订阅</p>
+    </section>
+
+    <!-- Node List Section -->
+    <section class="card">
+      <div class="card-title">
+        <span>🌐</span>
+        <span>当前包含的高速节点</span>
+      </div>
+      <div class="node-list">
+        <!-- Node 1: Relay (Campus WiFi recommended) -->
+        <div class="node-item">
+          <div class="node-left">
+            <div class="node-name">
+              <span>⚡ 极速中转-大阪 (HK ➔ 大阪)</span>
+            </div>
+            <div class="node-desc">校园网专用 · AWS香港中转 · 日本大阪原生落地</div>
+            <div class="node-tags">
+              <span class="badge badge-relay">校园网必选</span>
+              <span class="badge badge-relay">解锁 Gemini / ChatGPT</span>
+            </div>
+          </div>
+          <div class="node-ping">~340ms</div>
+        </div>
+
+        <!-- Node 2: Osaka SS Direct -->
+        <div class="node-item">
+          <div class="node-left">
+            <div class="node-name">
+              <span>🇯🇵 OCI-大阪-SS极速 (38888)</span>
+            </div>
+            <div class="node-desc">手机 4G/5G 蜂窝数据直连 · 超低时延体验</div>
+            <div class="node-tags">
+              <span class="badge badge-direct">移动/电信直连</span>
+              <span class="badge badge-direct">极速响应</span>
+            </div>
+          </div>
+          <div class="node-ping">~60ms</div>
+        </div>
+
+        <!-- Node 3: Osaka VMess TLS -->
+        <div class="node-item">
+          <div class="node-left">
+            <div class="node-name">
+              <span>🇯🇵 OCI-大阪-VMess-TLS (443)</span>
+            </div>
+            <div class="node-desc">443 端口标准 HTTPS 伪装 · 抗封锁高隐蔽性</div>
+            <div class="node-tags">
+              <span class="badge badge-direct">TLS 强加密</span>
+            </div>
+          </div>
+          <div class="node-ping">~70ms</div>
+        </div>
+
+        <!-- Node 4: AWS HK Backup -->
+        <div class="node-item">
+          <div class="node-left">
+            <div class="node-name">
+              <span>🇭🇰 AWS-香港-SS极速 (38888)</span>
+            </div>
+            <div class="node-desc">企业级 BGP 直连香港 · 全网高可用备用专线</div>
+            <div class="node-tags">
+              <span class="badge badge-backup">稳定备用</span>
+            </div>
+          </div>
+          <div class="node-ping">~250ms</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Usage Guide Section -->
+    <section class="card">
+      <div class="card-title">
+        <span>📖</span>
+        <span>手机客户端导入步骤</span>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <h4 style="font-size: 0.92rem; color: #818cf8; margin-bottom: 8px;">🤖 安卓端 (Clash Meta / Flclash / Clash for Android)</h4>
+        <div class="step-item">
+          <div class="step-num">1</div>
+          <div class="step-content">点击最上方 <strong>【一键导入到手机 Clash】</strong> 按钮，会自动唤起客户端。</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">2</div>
+          <div class="step-content">在弹出的配置导入页中，点击右上角 <strong>【保存】</strong>。</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">3</div>
+          <div class="step-content">若在校园网，代理节点请选择 <strong>【⚡ 极速中转-大阪】</strong> 即可稳定畅联！</div>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="font-size: 0.92rem; color: #38bdf8; margin-bottom: 8px;">🍎 苹果端 (Shadowrocket 小火箭 / Loon / Stash)</h4>
+        <div class="step-item">
+          <div class="step-num">1</div>
+          <div class="step-content">点击上方 <strong>【复制订阅链接】</strong>，打开小火箭客户端。</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">2</div>
+          <div class="step-content">点击右上角 <strong>【+】</strong> ➔ 类型选择 <strong>【Subscribe】</strong> ➔ 在 URL 粘贴并保存。</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">3</div>
+          <div class="step-content">右滑或点击更新订阅，测速后选择心仪的节点开启连接。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+      <p style="margin-bottom: 6px;">
+        <a href="/">← 返回 ArenaX 游戏大厅与聊天室</a>
+      </p>
+      <p>© 2026 guojinpeng.dev · 节点配置已同步至最新</p>
+    </footer>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast">✅ 订阅链接已复制到剪贴板！</div>
+
+  <script>
+    const subUrl = 'https://guojinpeng.dev/clash.yaml';
+    const toast = document.getElementById('toast');
+
+    function showToast(msg) {
+      toast.textContent = msg || '✅ 订阅链接已复制到剪贴板！';
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2200);
+    }
+
+    function copyToClipboard() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(subUrl).then(() => {
+          showToast('✅ 订阅链接已复制到剪贴板！');
+        }).catch(() => {
+          fallbackCopy();
+        });
+      } else {
+        fallbackCopy();
+      }
+    }
+
+    function fallbackCopy() {
+      const input = document.createElement('input');
+      input.value = subUrl;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      document.body.removeChild(input);
+      showToast('✅ 订阅链接已复制！');
+    }
+
+    document.getElementById('btnCopySub').addEventListener('click', copyToClipboard);
+    document.getElementById('btnCopySubSmall').addEventListener('click', copyToClipboard);
+  </script>
+</body>
+</html>

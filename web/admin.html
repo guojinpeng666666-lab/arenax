@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ArenaX 核心管理与内容安全控制台 | 独立运营中心</title>
+  <meta name="description" content="独立房间与频道调度管理控制台，中国敏感词词库管理与 DFA 内容安全审查引擎">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect x='2' y='6' width='20' height='12' rx='6'/><path d='M6 12h4m-2-2v4m9-3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm3 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z' stroke='%23ffffff' stroke-width='1.5'/></svg>">
+  <link rel="stylesheet" href="fonts.css?v=2.7">
+  <link rel="stylesheet" href="style.css?v=2.7">
+  <link rel="stylesheet" href="admin.css?v=2.7">
+</head>
+<body class="admin-body">
+  <!-- Dynamic ambient glows -->
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+  <div class="grid-mesh-bg"></div>
+
+  <div class="admin-layout" id="adminAppLayout" style="display: none;">
+    <!-- ================= Left Navigation Sidebar ================= -->
+    <aside class="admin-sidebar glass-card">
+      <div class="admin-brand">
+        <div class="admin-logo-badge">🛡️</div>
+        <div class="admin-brand-info">
+          <h2>ArenaX <span>Admin</span></h2>
+          <span class="badge badge-accent badge-sm">运营与合规中台 v2.0</span>
+        </div>
+      </div>
+
+      <nav class="admin-nav-menu">
+        <div class="nav-group-title">核心管控</div>
+        <button class="nav-item active" data-view="viewOverview">
+          <span class="nav-icon">📊</span>
+          <span>系统运行总览</span>
+        </button>
+        <button class="nav-item" data-view="viewRooms">
+          <span class="nav-icon">🏛️</span>
+          <span>房间与频道监管</span>
+          <span class="nav-badge" id="sideBadgeRooms">0</span>
+        </button>
+        <button class="nav-item" data-view="viewMute">
+          <span class="nav-icon">🔇</span>
+          <span>用户禁言处罚</span>
+          <span class="nav-badge badge-warning" id="sideBadgeMuted">0</span>
+        </button>
+
+        <div class="nav-group-title">内容安全 (CENSOR)</div>
+        <button class="nav-item" data-view="viewCensorPolicy">
+          <span class="nav-icon">🛡️</span>
+          <span>审查策略 &amp; 沙箱</span>
+        </button>
+        <button class="nav-item" data-view="viewLexicon">
+          <span class="nav-icon">📚</span>
+          <span>敏感词库管理</span>
+          <span class="nav-badge" id="sideBadgeWords">0</span>
+        </button>
+        <button class="nav-item" data-view="viewAuditLogs">
+          <span class="nav-icon">📜</span>
+          <span>违规拦截审计流</span>
+          <span class="nav-badge badge-danger" id="sideBadgeViolations">0</span>
+        </button>
+
+        <div class="nav-group-title">题库与系统安全</div>
+        <button class="nav-item" data-view="viewQuestions">
+          <span class="nav-icon">📝</span>
+          <span>抢答题库管理</span>
+          <span class="nav-badge" id="sideBadgeQuestions">0</span>
+        </button>
+        <button class="nav-item" data-view="viewFirewall">
+          <span class="nav-icon">🔥</span>
+          <span>网络层防火墙</span>
+          <span class="nav-badge badge-danger" id="sideBadgeBannedIps">0</span>
+        </button>
+        <button class="nav-item" data-view="viewRateLimit">
+          <span class="nav-icon">⏱️</span>
+          <span>令牌桶限流防刷</span>
+        </button>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <a href="/" class="btn btn-outline btn-block btn-sm">
+          <span>🎮 返回游戏大厅</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ================= Main Content Workspace ================= -->
+    <div class="admin-main">
+      <!-- Top Bar -->
+      <header class="admin-topbar glass-card">
+        <div class="topbar-left">
+          <h3 id="currentViewTitle">系统运行总览</h3>
+          <span class="text-muted text-xs" id="currentViewDesc">实时监控服务器并发、房间拓扑与安全合规状态</span>
+        </div>
+        <div class="topbar-right">
+          <div class="status-pill" id="adminTcpStatus">
+            <span class="pulse-dot"></span>
+            <span>TCP: 127.0.0.1:8888</span>
+          </div>
+          <button class="btn btn-sm btn-outline" id="btnAdminGlobalRefresh" title="全量刷新数据">↻ 刷新数据</button>
+          <div class="admin-user-tag">
+            <span>👨‍💼 首席安全管理员</span>
+          </div>
+          <button class="btn btn-sm btn-outline btn-danger" id="btnAdminLogout" title="退出管理认证" style="margin-left: 6px;">🔒 退出登录</button>
+        </div>
+      </header>
+
+      <!-- Views Container -->
+      <main class="admin-views-container">
+        
+        <!-- ================= View 1: Overview Dashboard ================= -->
+        <section class="admin-view active" id="viewOverview">
+          <!-- Stat Tiles Grid -->
+          <div class="overview-stat-grid">
+            <div class="stat-card glass-card">
+              <div class="stat-icon cyan">👥</div>
+              <div class="stat-content">
+                <span class="stat-lbl">全服在线玩家</span>
+                <span class="stat-val" id="statOnlineUsersVal">0</span>
+                <span class="stat-sub">TCP 长连接通信</span>
+              </div>
+            </div>
+            <div class="stat-card glass-card">
+              <div class="stat-icon violet">🏛️</div>
+              <div class="stat-content">
+                <span class="stat-lbl">活跃游戏房间</span>
+                <span class="stat-val" id="statRoomsVal">0</span>
+                <span class="stat-sub">多频道独立广播域</span>
+              </div>
+            </div>
+            <div class="stat-card glass-card">
+              <div class="stat-icon rose">🛡️</div>
+              <div class="stat-content">
+                <span class="stat-lbl">累计拦截违规发言</span>
+                <span class="stat-val text-rose" id="statViolationsVal">0</span>
+                <span class="stat-sub">DFA 实时审查捕获</span>
+              </div>
+            </div>
+            <div class="stat-card glass-card">
+              <div class="stat-icon amber">📚</div>
+              <div class="stat-content">
+                <span class="stat-lbl">收录敏感词库</span>
+                <span class="stat-val text-amber" id="statWordsVal">0</span>
+                <span class="stat-sub">覆盖 6 大合规领域</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mid Dashboard Cards -->
+          <div class="overview-grid-2">
+            <!-- Left Card: Censor Policy & Health -->
+            <div class="admin-card glass-card">
+              <div class="card-header-row">
+                <h4>🛡️ 当前敏感词安全审查防护态势</h4>
+                <span class="badge badge-accent" id="overviewModeBadge">模式: MASK 掩码替换</span>
+              </div>
+              <p class="text-muted text-sm">所有进出「世界大厅广播」、「房间群聊」及「私聊单播」的文本信息均经过 DFA Trie 树毫秒级防混淆扫描。</p>
+              
+              <div class="metrics-mini-grid mt-3">
+                <div class="mini-metric">
+                  <span class="num text-cyan" id="overviewCheckedCount">0</span>
+                  <span class="lbl">全服总检测发言</span>
+                </div>
+                <div class="mini-metric">
+                  <span class="num text-warning" id="overviewMaskedCount">0</span>
+                  <span class="lbl">掩码脱敏替换</span>
+                </div>
+                <div class="mini-metric">
+                  <span class="num text-danger" id="overviewBlockedCount">0</span>
+                  <span class="lbl">直接阻断拒发</span>
+                </div>
+                <div class="mini-metric">
+                  <span class="num text-emerald" id="overviewTrieNodes">0</span>
+                  <span class="lbl">DFA 状态机节点</span>
+                </div>
+              </div>
+
+              <div class="section-divider my-3"></div>
+              <h5>各违规分类词条收录分布</h5>
+              <div class="category-bars-list" id="overviewCategoryBars">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- Right Card: Quick Broadcaster & Quick Mute -->
+            <div class="admin-card glass-card">
+              <div class="card-header-row">
+                <h4>📢 全服系统广播发布台</h4>
+              </div>
+              <p class="text-muted text-sm">向全服在线用户、指定频道或所有房间紧急推送高优先级系统公告：</p>
+              
+              <div class="broadcast-channel-select mb-2 mt-2">
+                <label class="radio-pill radio-pill-sm">
+                  <input type="radio" name="quickBroadcastChannel" value="all" checked>
+                  <span>全服在线所有用户 (All)</span>
+                </label>
+                <label class="radio-pill radio-pill-sm">
+                  <input type="radio" name="quickBroadcastChannel" value="world">
+                  <span>仅世界大厅频道 (World)</span>
+                </label>
+                <label class="radio-pill radio-pill-sm">
+                  <input type="radio" name="quickBroadcastChannel" value="rooms">
+                  <span>所有游戏房间群聊 (Rooms)</span>
+                </label>
+              </div>
+
+              <textarea id="quickBroadcastText" class="form-textarea" rows="3" placeholder="输入广播通告内容... (例如: 【系统公告】竞技场将于今晚 24:00 举行全网锦标赛，请各位选手做好准备！)"></textarea>
+              <div class="d-flex justify-between align-center mt-2">
+                <span class="text-muted text-xs">即刻全双工扇出推送至对端 WebSocket/TCP</span>
+                <button class="btn btn-sm btn-primary" id="btnQuickSendBroadcast">🚀 一键全服广播</button>
+              </div>
+
+              <div class="section-divider my-3"></div>
+              <h4>⚡ 快捷跳转通道</h4>
+              <div class="quick-nav-pills">
+                <button class="btn btn-sm btn-outline" onclick="window.adminApp.switchView('viewRooms')">🏛️ 监管所有房间</button>
+                <button class="btn btn-sm btn-outline" onclick="window.adminApp.switchView('viewLexicon')">📂 批量导入敏感词</button>
+                <button class="btn btn-sm btn-outline" onclick="window.adminApp.switchView('viewCensorPolicy')">⚡ 打开测试沙箱</button>
+                <button class="btn btn-sm btn-outline" onclick="window.adminApp.switchView('viewAuditLogs')">📜 调阅审计流</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 2: Rooms & Channels ================= -->
+        <section class="admin-view" id="viewRooms">
+          <div class="admin-card glass-card">
+            <div class="card-header-row">
+              <div class="header-with-badge">
+                <h4>🏛️ 全局活跃房间拓扑监管</h4>
+                <span class="badge" id="roomsCountHeaderBadge">0 活跃房间</span>
+              </div>
+              <div class="header-controls">
+                <label class="checkbox-label text-xs">
+                  <input type="checkbox" id="chkAutoPollRooms" checked>
+                  <span>开启 3s 实时心跳同步</span>
+                </label>
+                <button class="btn btn-sm btn-outline" id="btnRefreshRoomsTable">↻ 立即刷新</button>
+              </div>
+            </div>
+
+            <div class="admin-table-wrapper mt-3">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>房间 ID</th>
+                    <th>房间名称</th>
+                    <th>房主归属</th>
+                    <th>成员角色结构 (选手 / 观战)</th>
+                    <th>游戏状态机</th>
+                    <th>创建时间</th>
+                    <th>管理操作</th>
+                  </tr>
+                </thead>
+                <tbody id="adminRoomsTableBody">
+                  <tr>
+                    <td colspan="7" class="text-center text-muted py-4">正在载入房间列表...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 3: User Mute & Penalties ================= -->
+        <section class="admin-view" id="viewMute">
+          <div class="overview-grid-2">
+            <!-- Mute Form -->
+            <div class="admin-card glass-card">
+              <div class="card-header-row">
+                <h4>🔇 用户发言权限管制与封禁</h4>
+              </div>
+              <p class="text-muted text-sm">对在世界频道、房间群聊或私聊中发布不良言论、违规广告的用户实施禁言惩治：</p>
+              
+              <div class="form-group mt-3">
+                <label>目标用户昵称 (精确匹配)</label>
+                <input type="text" id="muteTargetUser" class="form-input" placeholder="输入待惩处的用户名 (例如: Spammer_01)">
+              </div>
+
+              <div class="form-group">
+                <label>禁言处罚周期</label>
+                <select id="muteDurationSelect" class="form-select">
+                  <option value="60">禁言 1 分钟 (轻微警告)</option>
+                  <option value="300" selected>禁言 5 分钟 (常规惩治)</option>
+                  <option value="1800">禁言 30 分钟 (严重违规)</option>
+                  <option value="86400">禁言 24 小时 (全天封锁)</option>
+                  <option value="0">永久禁言 (无期限)</option>
+                </select>
+              </div>
+
+              <div class="btn-group-row mt-3">
+                <button class="btn btn-danger" id="btnExecuteMute">🔇 实施强制禁言</button>
+                <button class="btn btn-outline-success" id="btnExecuteUnmute">🔊 解除目标禁言</button>
+              </div>
+            </div>
+
+            <!-- Current Muted List -->
+            <div class="admin-card glass-card">
+              <div class="card-header-row">
+                <div class="header-with-badge">
+                  <h4>⚠️ 当前受限禁言黑名单</h4>
+                  <span class="badge badge-warning" id="mutedCountBadge">0 人</span>
+                </div>
+                <button class="btn btn-sm btn-outline" id="btnRefreshMutedList">↻ 刷新名单</button>
+              </div>
+              <p class="text-muted text-sm">处于禁言期的用户将在倒计时结束后自动解除限制，管理员亦可点击标签一键解禁：</p>
+
+              <div class="muted-users-chips mt-3" id="mutedUsersContainer">
+                <span class="text-muted text-xs">暂无被禁言用户</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 4: Censorship Policy & Sandbox ================= -->
+        <section class="admin-view" id="viewCensorPolicy">
+          <div class="overview-grid-2">
+            <!-- Policy Cards -->
+            <div class="admin-card glass-card">
+              <div class="card-header-row">
+                <h4>🛡️ 内容审查拦截策略配置</h4>
+                <span class="badge badge-accent" id="policyCurrentBadge">当前模式: MASK</span>
+              </div>
+              <p class="text-muted text-sm">选择系统检测到敏感词时的行为策略，即时全服生效：</p>
+
+              <div class="censor-policy-cards mt-3">
+                <div class="policy-card selected" data-mode="mask" id="adminPolicyMask">
+                  <div class="policy-radio"></div>
+                  <div class="policy-body">
+                    <div class="policy-title">
+                      <span>🟡 掩码替换 (MASK)</span>
+                      <span class="badge badge-sm">推荐</span>
+                    </div>
+                    <p>智能识别敏感词（包括各类空格、标点符号插入等防混淆变形），将命中区间平滑替换为星号 (***)，保留原句语境，保证正常聊天顺畅进行。</p>
+                  </div>
+                </div>
+
+                <div class="policy-card" data-mode="block" id="adminPolicyBlock">
+                  <div class="policy-radio"></div>
+                  <div class="policy-body">
+                    <div class="policy-title">
+                      <span>🔴 直接阻断 (BLOCK)</span>
+                      <span class="badge badge-danger badge-sm">严格</span>
+                    </div>
+                    <p>检测到涉政、暴恐、黄赌毒等违规敏感词时，立即拒绝投递并向发送方提示拦截原因与违规词汇，彻底阻断违禁信息露出。</p>
+                  </div>
+                </div>
+
+                <div class="policy-card" data-mode="audit" id="adminPolicyAudit">
+                  <div class="policy-radio"></div>
+                  <div class="policy-body">
+                    <div class="policy-title">
+                      <span>🔵 仅审计记录 (AUDIT)</span>
+                      <span class="badge badge-outline badge-sm">观察</span>
+                    </div>
+                    <p>消息完全原样放行，后台静默将违规发言捕获并归档入实时审计流，便于管理员后台观察与特征分析。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Diagnostic Sandbox -->
+            <div class="admin-card glass-card">
+              <div class="card-header-row">
+                <h4>⚡ DFA 敏感词实时诊断沙箱</h4>
+              </div>
+              <p class="text-muted text-sm">在此测试任何文本（支持测试如 "色*情"、"办_假_证"、"代  开   发  票" 等符号穿透绕过手段）：</p>
+
+              <div class="sandbox-box mt-3">
+                <textarea id="standaloneSandboxText" class="form-textarea" rows="4" placeholder="输入诊断文本... 例如: 欢迎光临，这里有黄色网站与代开发票服务，加.微.信 办_假_证，色*情 视频无码高清！">欢迎光临，这里有黄色网站与代开发票服务，加.微.信 办_假_证，色*情 视频无码高清！</textarea>
+                <div class="sandbox-actions mt-2">
+                  <button class="btn btn-primary" id="btnExecuteSandbox">⚡ 立即执行 DFA 诊断</button>
+                  <button class="btn btn-outline" id="btnClearSandbox">清空文本</button>
+                </div>
+              </div>
+
+              <div class="sandbox-result mt-3" id="standaloneSandboxResult" style="display:none;">
+                <h5>诊断报告结果</h5>
+                <div class="sandbox-report-grid">
+                  <div class="report-item">
+                    <span class="lbl">命中敏感词:</span>
+                    <div class="hit-words-tags" id="standaloneHitWords"></div>
+                  </div>
+                  <div class="report-item">
+                    <span class="lbl">合规分类:</span>
+                    <div class="hit-words-tags" id="standaloneHitCats"></div>
+                  </div>
+                  <div class="report-item">
+                    <span class="lbl">脱敏后文案:</span>
+                    <div class="filtered-preview" id="standaloneFilteredText"></div>
+                  </div>
+                  <div class="report-item">
+                    <span class="lbl">DFA 耗时:</span>
+                    <span class="val text-success" id="standaloneLatency">0.0 ms</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 5: Lexicon Dictionary Management ================= -->
+        <section class="admin-view" id="viewLexicon">
+          <div class="admin-card glass-card">
+            <div class="card-header-row">
+              <div class="header-with-badge">
+                <h4>📚 中国敏感词库全景管理与批量导入</h4>
+                <span class="badge" id="lexiconTotalCountBadge">0 词条</span>
+              </div>
+              <div class="lexicon-top-actions">
+                <button class="btn btn-sm btn-accent" id="btnOpenImportModal">📂 批量导入词库 (TXT / JSON)</button>
+                <a href="/api/admin/censor/words/export?format=json" class="btn btn-sm btn-outline" download="sensitive_words.json">💾 导出 JSON</a>
+                <a href="/api/admin/censor/words/export?format=txt" class="btn btn-sm btn-outline" download="sensitive_words.txt">📄 导出 TXT</a>
+              </div>
+            </div>
+
+            <!-- Categories Tabs -->
+            <div class="lexicon-cats mt-3" id="lexiconCatsFilterBar">
+              <button class="cat-pill active" data-cat="all">全部词条 (<span id="catNumAll">0</span>)</button>
+              <button class="cat-pill" data-cat="politics">涉政违规 (<span id="catNumPolitics">0</span>)</button>
+              <button class="cat-pill" data-cat="violence">暴恐血腥 (<span id="catNumViolence">0</span>)</button>
+              <button class="cat-pill" data-cat="pornography">色情低俗 (<span id="catNumPorn">0</span>)</button>
+              <button class="cat-pill" data-cat="gambling">赌博诈骗 (<span id="catNumGambling">0</span>)</button>
+              <button class="cat-pill" data-cat="abuse">辱骂诽谤 (<span id="catNumAbuse">0</span>)</button>
+              <button class="cat-pill" data-cat="advertisement">违规广告 (<span id="catNumAd">0</span>)</button>
+              <button class="cat-pill" data-cat="contraband">违禁品 (<span id="catNumContraband">0</span>)</button>
+            </div>
+
+            <!-- Search and Quick Add Bar -->
+            <div class="lexicon-search-bar-row mt-3">
+              <div class="search-input-box">
+                <input type="text" id="lexiconSearchInput" class="form-input" placeholder="🔍 检索敏感词条 (支持中英文关键字实时过滤)...">
+              </div>
+              <div class="quick-add-box">
+                <input type="text" id="newWordTextInput" class="form-input" placeholder="输入新增词条">
+                <select id="newWordCatSelect" class="form-select" style="max-width: 130px;">
+                  <option value="politics">涉政违规</option>
+                  <option value="violence">暴恐血腥</option>
+                  <option value="pornography">色情低俗</option>
+                  <option value="gambling">赌博诈骗</option>
+                  <option value="abuse">辱骂诽谤</option>
+                  <option value="advertisement" selected>违规广告</option>
+                  <option value="contraband">违禁品</option>
+                </select>
+                <button class="btn btn-primary" id="btnAddNewWord">+ 添加</button>
+              </div>
+            </div>
+
+            <!-- Chips Container -->
+            <div class="lexicon-chips-container mt-3" id="lexiconChipsContainerStandalone">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 6: Violation Audit Stream ================= -->
+        <section class="admin-view" id="viewAuditLogs">
+          <div class="admin-card glass-card">
+            <div class="card-header-row">
+              <div class="header-with-badge">
+                <h4>📜 全服违规发言实时拦截审计流</h4>
+                <span class="badge badge-danger" id="auditStreamCountBadge">0 条记录</span>
+              </div>
+              <div class="header-controls">
+                <label class="checkbox-label text-xs">
+                  <input type="checkbox" id="chkAutoPollAudit" checked>
+                  <span>开启实时流滚动同步</span>
+                </label>
+                <button class="btn btn-sm btn-outline" id="btnRefreshAuditLogs">↻ 刷新日志</button>
+              </div>
+            </div>
+
+            <div class="admin-table-wrapper mt-3">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>时间戳</th>
+                    <th>违规用户</th>
+                    <th>发生频道</th>
+                    <th>命中敏感词</th>
+                    <th>违规分类</th>
+                    <th>处置动作</th>
+                    <th>原始拦截发言</th>
+                    <th>脱敏后内容</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody">
+                  <tr>
+                    <td colspan="8" class="text-center text-muted py-4">正在载入违规拦截审计流...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 7: Question Bank Manager ================= -->
+        <section class="admin-view" id="viewQuestions">
+          <div class="glass-card mb-4">
+            <div class="card-header flex justify-between items-center">
+              <div>
+                <h4 class="card-title">📝 知识抢答题库管理中心</h4>
+                <p class="text-xs text-muted">支持运行时动态增删、批量导入 JSON 题库，修改后各房间立即热更新同步</p>
+              </div>
+              <div class="flex gap-2">
+                <button class="btn btn-sm btn-primary" id="btnOpenAddQuestionModal">➕ 添加新考题</button>
+                <button class="btn btn-sm btn-outline" id="btnOpenImportQuestionsModal">📥 批量导入考题 (JSON)</button>
+                <button class="btn btn-sm btn-outline" id="btnRefreshQuestionsTable">↻ 刷新题库</button>
+              </div>
+            </div>
+
+            <div class="admin-table-wrapper mt-3">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th style="width: 60px;">ID</th>
+                    <th style="width: 120px;">分类</th>
+                    <th>题目描述</th>
+                    <th>候选选项</th>
+                    <th style="width: 90px;">标准答案</th>
+                    <th style="width: 80px;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="questionsTableBody">
+                  <tr>
+                    <td colspan="6" class="text-center text-muted py-4">正在载入题库数据...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 8: IP Firewall ================= -->
+        <section class="admin-view" id="viewFirewall">
+          <div class="glass-card mb-4">
+            <div class="card-header">
+              <h4 class="card-title">🔥 传输层 IP 防火墙与黑名单管控</h4>
+              <p class="text-xs text-muted">在 TCP Socket 握手初期直接拦截恶意 IP 报文，防护暴力扫描、攻击脚本与滥用行为</p>
+            </div>
+
+            <div class="form-row mt-3 flex gap-2">
+              <input type="text" id="banIpInput" class="form-input flex-1" placeholder="输入待封禁的 IPv4 地址 (例如: 192.168.1.100)">
+              <button class="btn btn-danger" id="btnExecuteBanIp">⛔ 立即封禁该 IP</button>
+            </div>
+
+            <div class="admin-table-wrapper mt-4">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>封禁 IP 地址</th>
+                    <th>防护状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="firewallTableBody">
+                  <tr>
+                    <td colspan="3" class="text-center text-muted py-4">暂无封禁 IP 记录</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= View 9: Rate Limiting & Anti-Spam ================= -->
+        <section class="admin-view" id="viewRateLimit">
+          <div class="glass-card mb-4">
+            <div class="card-header">
+              <h4 class="card-title">⏱️ 令牌桶限流与防刷屏自动禁言策略</h4>
+              <p class="text-xs text-muted">基于应用层令牌桶算法 (Token Bucket) 进行流量整形，超频恶意行为触发自动熔断</p>
+            </div>
+
+            <div class="rate-limit-form mt-4" style="max-width: 600px;">
+              <div class="form-group flex items-center justify-between mb-3">
+                <div>
+                  <label class="font-bold">开启令牌桶限流保护</label>
+                  <p class="text-xs text-muted">拦截单客户端高频消息刷屏，防止带宽与 CPU 耗尽</p>
+                </div>
+                <input type="checkbox" id="rlEnabled" checked style="width: 20px; height: 20px;">
+              </div>
+
+              <div class="form-group mb-3">
+                <label>突发容量上限 (Burst Capacity / 令牌)</label>
+                <input type="number" id="rlBurst" class="form-input" value="10" min="1" max="100">
+                <span class="text-xs text-muted">允许单次短时突发的消息最大条数 (默认: 10 条)</span>
+              </div>
+
+              <div class="form-group mb-3">
+                <label>令牌填充速率 (Refill Rate / 令牌/秒)</label>
+                <input type="number" id="rlRate" class="form-input" value="5" min="1" max="50">
+                <span class="text-xs text-muted">每秒平滑恢复的发言令牌数 (默认: 5 条/秒)</span>
+              </div>
+
+              <div class="callout-card p-3 my-3" style="background: rgba(99, 102, 241, 0.1); border-left: 3px solid #6366f1; border-radius: 6px;">
+                <p class="text-xs text-muted" style="line-height: 1.6;">
+                  🛡️ <strong>自动防刷惩罚规则:</strong> 单客户端若在 5 秒滑动窗口内连续触发限流超频达到 4 次，
+                  系统将判定为恶意刷屏，自动对其处以 <strong>60 秒全服与房间禁言</strong> 制裁，并由安全守护系统全服公告通报！
+                </p>
+              </div>
+
+              <button class="btn btn-primary" id="btnSaveRateLimit">💾 保存限流策略</button>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= Batch Import Modal ================= -->
+  <div class="modal-backdrop" id="modalBatchImport" style="display:none;">
+    <div class="modal-content glass-card" style="max-width: 600px;">
+      <div class="modal-header">
+        <h3>📂 批量导入敏感词库 (Batch Import)</h3>
+        <button class="modal-close-btn" id="btnCloseBatchImport">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted text-sm">支持直接上传外部 `.txt` (每行一个词) 或 `.json` 文件，亦可直接在下方粘贴批量敏感词：</p>
+
+        <!-- File Upload Section -->
+        <div class="file-drop-area mt-2" id="fileDropZone">
+          <input type="file" id="fileUploadInput" accept=".txt,.json" style="display:none;">
+          <div class="drop-icon">📁</div>
+          <div class="drop-text" id="dropZoneText">点击或拖拽 TXT / JSON 词库文件至此上传</div>
+          <span class="text-xs text-muted">支持格式: .txt (每行一个敏感词) 或包含 words 数组的 .json</span>
+        </div>
+
+        <div class="section-divider my-3"></div>
+
+        <!-- Text Paste Section -->
+        <div class="form-group">
+          <label>或直接粘贴批量词条 (支持换行分割或 "词条,分类")</label>
+          <textarea id="importTextarea" class="form-textarea" rows="6" placeholder="例如:
+网络黑产
+代刷信誉,gambling
+毒品提纯,violence
+加微信号,advertisement"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>默认归属合规分类 (当未指定分类时采用)</label>
+          <select id="importDefaultCategory" class="form-select">
+            <option value="advertisement">违规引流广告 (advertisement)</option>
+            <option value="pornography">色情低俗 (pornography)</option>
+            <option value="gambling">赌博诈骗 (gambling)</option>
+            <option value="abuse">辱骂诽谤 (abuse)</option>
+            <option value="violence">暴恐血腥 (violence)</option>
+            <option value="politics">涉政违规 (politics)</option>
+            <option value="contraband">违禁危险品 (contraband)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelBatchImport">取消</button>
+        <button class="btn btn-primary" id="btnSubmitBatchImport">🚀 立即执行批量导入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Add Question Modal ================= -->
+  <div class="modal-backdrop" id="modalAddQuestion" style="display:none;">
+    <div class="modal-content glass-card" style="max-width: 550px;">
+      <div class="modal-header">
+        <h4 class="modal-title">➕ 录入单道抢答考题</h4>
+        <button class="modal-close" id="btnCloseAddQuestion">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group mb-2">
+          <label>考题题目描述</label>
+          <input type="text" id="newQText" class="form-input" placeholder="例如: TCP 三次握手的主要目的是什么？">
+        </div>
+        <div class="form-group mb-2">
+          <label>学科所属分类</label>
+          <input type="text" id="newQCategory" class="form-input" value="计算机网络" placeholder="例如: 计算机网络、操作系统、分布式系统">
+        </div>
+        <div class="form-group mb-2">
+          <label>候选选项 A</label>
+          <input type="text" id="newQOptionA" class="form-input" placeholder="例如: A. 同步双方的初始序列号 (ISN)">
+        </div>
+        <div class="form-group mb-2">
+          <label>候选选项 B</label>
+          <input type="text" id="newQOptionB" class="form-input" placeholder="例如: B. 商定最大报文段长度 (MSS)">
+        </div>
+        <div class="form-group mb-2">
+          <label>候选选项 C</label>
+          <input type="text" id="newQOptionC" class="form-input" placeholder="例如: C. 确认双向通信链路正常">
+        </div>
+        <div class="form-group mb-2">
+          <label>候选选项 D</label>
+          <input type="text" id="newQOptionD" class="form-input" placeholder="例如: D. 以上皆是">
+        </div>
+        <div class="form-group mb-2">
+          <label>标准正确答案</label>
+          <select id="newQAnswer" class="form-select">
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+            <option value="D" selected>D</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelAddQuestion">取消</button>
+        <button class="btn btn-primary" id="btnSubmitAddQuestion">✅ 保存并发布至题库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Batch Import Questions Modal ================= -->
+  <div class="modal-backdrop" id="modalImportQuestions" style="display:none;">
+    <div class="modal-content glass-card" style="max-width: 600px;">
+      <div class="modal-header">
+        <h4 class="modal-title">📥 批量导入考题 (JSON)</h4>
+        <button class="modal-close" id="btnCloseImportQuestions">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>粘贴题目 JSON 数组</label>
+          <textarea id="importQuestionsTextarea" class="form-textarea" rows="8" placeholder='[
+  {
+    "question": "HTTP/2 使用什么机制实现单连接并发？",
+    "options": ["A. 多线程", "B. 二进制分帧与多路复用", "C. 多进程", "D. 轮询"],
+    "answer": "B",
+    "category": "应用层协议"
+  }
+]'></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelImportQuestions">取消</button>
+        <button class="btn btn-primary" id="btnSubmitImportQuestions">🚀 立即导入题库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Admin Authentication Modal Overlay ================= -->
+  <div class="modal-backdrop" id="adminAuthModal" style="display: flex; z-index: 99999; backdrop-filter: blur(16px); background: rgba(10, 15, 30, 0.9);">
+    <div class="modal-content glass-card" style="max-width: 440px; border: 1px solid rgba(99, 102, 241, 0.4); box-shadow: 0 0 50px rgba(99, 102, 241, 0.25);">
+      <div class="text-center p-3">
+        <div style="font-size: 48px; margin-bottom: 12px;">🛡️</div>
+        <h3 style="margin-bottom: 6px; font-weight: 700;">ArenaX 安全管理员鉴权</h3>
+        <p class="text-xs text-muted">此独立管理台具备全服房间监管、敏感词审查与网络防火墙权限，请先验证管理口令以继续</p>
+      </div>
+
+      <div class="p-3">
+        <div id="authAlertBanner" class="p-2 mb-3 text-xs" style="display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fca5a5; border-radius: 6px;"></div>
+
+        <div class="form-group mb-3">
+          <label class="text-xs font-bold text-muted">管理员访问口令 (Token/Password)</label>
+          <input type="password" id="authPasswordInput" class="form-input" placeholder="请输入管理员凭证..." style="font-size: 16px; letter-spacing: 2px;">
+        </div>
+
+        <button class="btn btn-primary btn-block py-2" id="btnAuthLogin">
+          <span>🚀 验证身份并进入控制台</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="admin.js?v=2.7"></script>
+</body>
+</html>

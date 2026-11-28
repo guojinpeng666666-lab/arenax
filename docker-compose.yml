@@ -1,0 +1,26 @@
+version: "3.8"
+
+services:
+  arenax-p4:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arenax-p4:latest
+    container_name: arenax_p4_app
+    restart: always
+    ports:
+      - "8040:8040"   # Web Gateway (HTTP & WebSocket)
+      - "8888:8888"   # Core TCP Game & Chat Server
+    environment:
+      - P4_TCP_HOST=127.0.0.1
+      - P4_TCP_PORT=8888
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8040/api/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"

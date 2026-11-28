@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>ArenaX P4 | 现代多人在线游戏大厅与竞答竞技场</title>
+  <meta name="description" content="基于异步高性能 TCP 协议与流式成帧的高并发多人在线游戏大厅、抢答竞答与实时聊天室平台">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect x='2' y='6' width='20' height='12' rx='6'/><path d='M6 12h4m-2-2v4m9-3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm3 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z' stroke='%23ffffff' stroke-width='1.5'/></svg>">
+  <link rel="stylesheet" href="fonts.css?v=3.0">
+  <link rel="stylesheet" href="style.css?v=3.3">
+
+  <!-- 免密直接畅玩：自动分配玩家昵称并直接接入竞技场 -->
+  <script>
+    (function() {
+      try {
+        if (!localStorage.getItem("arenax_username")) {
+          var randomId = Math.floor(1000 + Math.random() * 9000);
+          localStorage.setItem("arenax_username", "玩家_" + randomId);
+          localStorage.setItem("arenax_avatar", "🦊");
+          localStorage.setItem("arenax_role", "player");
+        }
+        localStorage.setItem("arenax_has_logged_in", "true");
+      } catch(e) {
+        console.warn("[Arena Init] Storage error:", e);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <!-- Ambient background glow elements -->
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+  <div class="glow-orb orb-3"></div>
+  <div class="grid-mesh-bg"></div>
+
+  <div class="app-shell">
+    <!-- Top Unified Glass Header -->
+    <header class="glass-header">
+      <div class="brand">
+        <div class="logo-box">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="3" />
+            <path d="M6 12h4m-2-2v4m7-2h.01m3 0h.01" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>ArenaX <span>P4</span></h1>
+          <p>多人在线游戏大厅 &amp; 竞答竞技场 (TCP + WebSocket)</p>
+        </div>
+      </div>
+
+      <div class="header-status-group">
+        <!-- TCP Connection Pill -->
+        <div class="status-pill" id="connStatusPill">
+          <span class="pulse-dot" id="pulseDot"></span>
+          <span id="connStatusText">正在连接服务端...</span>
+          <span class="latency-badge" id="latencyBadge">-- ms</span>
+        </div>
+
+        <!-- Session & Token Pill -->
+        <div class="session-pill" id="sessionPill" title="点击复制或管理 Session Token">
+          <span class="session-label">TOKEN</span>
+          <span class="session-val" id="sessionTokenVal">未分配</span>
+          <button class="btn-xs btn-outline" id="btnSimDrop" title="模拟客户端网络中断并启动 60s 离线保留">断线模拟</button>
+          <button class="btn-xs btn-accent" id="btnResumeSess" title="携带 Token 一键重连并同步离线消息">会话恢复</button>
+        </div>
+
+        <!-- User Profile Pill -->
+        <div class="user-pill" id="userPill" title="点击查看个人主页">
+          <span class="user-avatar" id="currentAvatar">🦊</span>
+          <span class="user-name" id="currentUsername">未登录</span>
+          <span class="role-badge role-player" id="currentRoleBadge">选手</span>
+          <button class="btn-xs btn-outline" id="btnOpenEditProfile" style="margin-left: 6px; font-size: 0.72rem; padding: 2px 7px; border-radius: 10px;" title="编辑个人主页与形象资料">✏️ 编辑资料</button>
+          <button class="btn-icon" id="btnSoundToggle" title="音效开关">🔊</button>
+        </div>
+
+        <!-- Social Network & Friends Portal -->
+        <button class="btn btn-sm btn-outline-cyan header-action-btn" id="btnOpenFriends" title="好友社交中心 (好友列表/申请/黑名单)">
+          <span class="btn-icon">👥</span>
+          <span>好友</span>
+          <span class="badge-dot-count" id="friendsBadge" style="display: none;">0</span>
+        </button>
+
+        <!-- Notification Bell Aggregator -->
+        <button class="btn btn-sm btn-outline-violet header-action-btn notif-bell-btn" id="btnNotificationBell" title="通知聚合中心 (好友请求/未读私聊/进房邀请)">
+          <span class="btn-icon">🔔</span>
+          <span class="notif-badge-pill" id="notifBadge" style="display: none;">0</span>
+        </button>
+
+        <!-- Quick Switch Nickname Button -->
+        <button class="btn btn-sm btn-outline-cyan header-action-btn" id="btnSwitchNickname" title="修改或切换玩家昵称与头像" style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+          <span class="btn-icon">✏️</span>
+          <span>修改昵称</span>
+        </button>
+
+        <!-- Admin Control Panel Independent Portal Link -->
+        <a href="/admin.html" target="_blank" class="btn btn-sm btn-accent admin-btn-glow" id="btnOpenAdminPanel" title="独立新窗口打开房间/频道与敏感词审查管理控制台" style="text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;">
+          <span class="btn-icon">🛡️</span>
+          <span>独立管理后台 ↗</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Metrics Bar -->
+    <section class="metrics-grid">
+      <div class="metric-card glass-card">
+        <div class="metric-icon cyan">👥</div>
+        <div class="metric-info">
+          <span class="label">在线用户</span>
+          <span class="value" id="statOnlineUsers">0</span>
+        </div>
+      </div>
+      <div class="metric-card glass-card">
+        <div class="metric-icon violet">🏛️</div>
+        <div class="metric-info">
+          <span class="label">活跃房间</span>
+          <span class="value" id="statRoomsCount">0</span>
+        </div>
+      </div>
+      <div class="metric-card glass-card">
+        <div class="metric-icon emerald">🎯</div>
+        <div class="metric-info">
+          <span class="label">当前频道</span>
+          <span class="value emerald-text" id="statCurrentChannel">大厅频道</span>
+        </div>
+      </div>
+      <div class="metric-card glass-card">
+        <div class="metric-icon amber">🏆</div>
+        <div class="metric-info">
+          <span class="label">我的积分</span>
+          <span class="value amber-text" id="statMyScore">0 分</span>
+        </div>
+      </div>
+      <div class="metric-card glass-card">
+        <div class="metric-icon rose">⚡</div>
+        <div class="metric-info">
+          <span class="label">网络往返 (RTT)</span>
+          <span class="value rose-text" id="statPingRtt">< 2 ms</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- WeChat Mode & Arena View Switcher -->
+    <div class="view-mode-bar glass-card">
+      <div class="view-mode-tabs">
+        <button class="mode-tab active" id="btnModeChat" title="全屏微信沉浸聊天体验 (世界频道 / 群聊 / 私聊 / 语音)">
+          <span class="tab-icon">💬</span>
+          <span>微信沉浸聊天室</span>
+          <span class="tab-badge" id="wechatGlobalUnread" style="display:none;">0</span>
+        </button>
+        <button class="mode-tab" id="btnModeSplit" title="微信聊天与竞答竞技场双屏联动">
+          <span class="tab-icon">⚡</span>
+          <span>双屏协同模式</span>
+        </button>
+        <button class="mode-tab" id="btnModeArena" title="专注抢答与积分排行榜">
+          <span class="tab-icon">🎮</span>
+          <span>抢答竞技场</span>
+        </button>
+      </div>
+      <div class="view-mode-status">
+        <button class="btn btn-xs btn-outline-cyan btn-toggle-sidebars" id="btnToggleSplitSidebars" style="display:none;" title="折叠/展开两侧大厅与榜单，享受全景宽屏双屏">
+          <span id="lblSplitSidebarToggle">🖥️ 全景宽屏双屏</span>
+        </button>
+        <span class="indicator-dot"></span>
+        <span id="lblModeStatus">微信全景沉浸聊天室已激活</span>
+      </div>
+    </div>
+
+    <!-- Main Workspace (Three Columns) -->
+    <main class="workspace-grid mode-chat" id="mainWorkspace">
+      
+      <!-- ================= 1. LEFT COLUMN: Lobby, Rooms & Bots ================= -->
+      <aside class="panel left-panel glass-card">
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+            <span>大厅与房间</span>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-sm btn-primary" id="btnOpenCreateRoom">+ 新建房间</button>
+            <button class="btn btn-sm btn-outline" id="btnRefreshLobby" title="刷新大厅">↻</button>
+          </div>
+        </div>
+
+        <!-- Quick Join by Room ID Bar (双方输入相同房间号直接合流) -->
+        <div class="quick-join-bar">
+          <div class="quick-join-input-wrap">
+            <span class="quick-join-hash">#</span>
+            <input type="text" id="inputQuickRoomId" class="form-input quick-join-input" placeholder="输入相同房间号 (如 666)" maxlength="16">
+          </div>
+          <button class="btn btn-sm btn-accent" id="btnQuickJoinRoom" title="输入相同房间号即可双向合流进入同一房间">进入房间</button>
+        </div>
+
+        <!-- Room Cards List -->
+        <div class="room-list-container" id="roomListContainer">
+          <div class="empty-state" id="emptyRoomsNotice">
+            <span>暂无活跃房间，点击上方按钮创建！</span>
+          </div>
+        </div>
+
+        <!-- Online Users Section -->
+        <div class="section-divider"></div>
+        <div class="panel-subtitle">
+          <span>全服在线玩家</span>
+          <span class="badge" id="onlineBadge">0 人</span>
+        </div>
+        <div class="user-list-container" id="userListContainer">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Bot Simulation & Stress Quick Panel -->
+        <div class="section-divider"></div>
+        <div class="panel-subtitle">
+          <span>🤖 AI 机器人陪玩 &amp; 压测</span>
+        </div>
+        <div class="bot-control-card">
+          <p class="bot-hint">一键注入并发选手，现场体验毫秒级并发抢答裁决</p>
+          <div class="bot-inputs">
+            <select id="botCountSelect" class="form-select form-select-sm">
+              <option value="1">1 个机器人</option>
+              <option value="3" selected>3 个机器人</option>
+              <option value="5">5 个机器人</option>
+            </select>
+            <select id="botModeSelect" class="form-select form-select-sm">
+              <option value="buzzer" selected>竞答争夺 (Buzzer)</option>
+              <option value="chatter">聊天互动 (Chatter)</option>
+              <option value="spectator">纯观战 (Spectator)</option>
+            </select>
+          </div>
+          <div class="bot-btn-group">
+            <button class="btn btn-sm btn-accent" id="btnSpawnBots">⚡ 派生机器人</button>
+            <button class="btn btn-sm btn-outline-danger" id="btnStopBots">停止全部</button>
+          </div>
+        </div>
+
+        <!-- Discord Voice Channel Dock -->
+        <div class="section-divider"></div>
+        <div class="panel-subtitle">
+          <span>🔊 Discord 实时语音频道</span>
+        </div>
+        <div class="discord-voice-dock" id="discordVoiceDock">
+          <div class="voice-dock-header">
+            <div class="voice-status-indicator" id="voiceStatusIndicator">
+              <span class="voice-conn-dot" id="voiceConnDot"></span>
+              <div class="voice-conn-info">
+                <span class="voice-conn-title" id="voiceConnTitle">语音未连接</span>
+                <span class="voice-conn-desc" id="voiceConnDesc">进入房间可开启全双工连麦</span>
+              </div>
+            </div>
+            <span class="voice-rtt-tag" id="voiceRttTag" style="display:none;">RTC 15ms</span>
+          </div>
+
+          <!-- Active Room Voice Badge -->
+          <div class="voice-room-target" id="voiceRoomTarget" style="display:none;">
+            <span class="voice-speaker-icon">🔊</span>
+            <span class="voice-room-name-text" id="voiceRoomNameText">未在语音频道</span>
+            <span class="voice-member-count-badge" id="voiceMemberCountBadge">0 人</span>
+          </div>
+
+          <!-- Bottom Voice Actions Toolbar -->
+          <div class="voice-actions-toolbar">
+            <button class="btn btn-sm btn-success btn-join-voice-main" id="btnJoinVoiceMain" title="加入当前所在房间语音频道">
+              <span>🎧 进入语音频道</span>
+            </button>
+            <div class="voice-active-ctrls" id="voiceActiveCtrls" style="display:none;">
+              <button class="voice-dock-btn" id="btnVoiceMute" title="静音麦克风 (Mute)">
+                <span id="voiceMuteIcon">🎙️</span>
+              </button>
+              <button class="voice-dock-btn" id="btnVoiceDeafen" title="拒听/闭音 (Deafen)">
+                <span id="voiceDeafenIcon">🎧</span>
+              </button>
+              <button class="voice-dock-btn" id="btnVoiceSettings" title="语音设置 (降噪/回声消除)">
+                <span>⚙️</span>
+              </button>
+              <button class="voice-dock-btn disconnect" id="btnVoiceDisconnect" title="断开语音通话">
+                <span>📞</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ================= 2. CENTER COLUMN: Buzz Quiz Arena & Chat ================= -->
+      <section class="panel center-panel glass-card">
+        
+        <!-- Arena Stage Top Box -->
+        <div class="arena-stage" id="arenaStage">
+          <div class="arena-header">
+            <div class="room-identity">
+              <span class="room-tag" id="arenaRoomBadge">大厅频道</span>
+              <button class="btn btn-xs btn-outline btn-copy-room-id" id="btnCopyRoomId" style="display: none;" title="点击复制房间号分享给好友">📋 复制房号</button>
+              <h2 id="arenaRoomTitle">未加入比赛房间</h2>
+            </div>
+            <div class="arena-ctrl-group">
+              <button class="btn btn-sm btn-outline-cyan" id="btnInviteFriendToRoom" style="display:none;" title="一键邀请在线好友进入当前房间">👥 邀请好友</button>
+              <button class="btn btn-sm btn-success" id="btnStartGame" disabled>🚀 发起抢答竞赛</button>
+              <button class="btn btn-sm btn-danger" id="btnLeaveRoom" disabled>退出房间</button>
+            </div>
+          </div>
+
+          <!-- Discord Room Voice Grid Section -->
+          <div class="discord-voice-stage" id="discordVoiceStage">
+            <div class="voice-stage-bar">
+              <div class="voice-stage-title">
+                <span class="pulse-audio-icon">🎙️</span>
+                <span>房间语音连麦席位</span>
+                <span class="voice-stage-count" id="voiceStageCount">0 人在麦</span>
+              </div>
+              <div class="voice-stage-actions">
+                <button class="btn btn-xs btn-outline-cyan" id="btnQuickJoinVoiceStage">🎧 加入连麦</button>
+              </div>
+            </div>
+            <div class="voice-members-grid" id="voiceMembersGrid">
+              <div class="voice-empty-state" id="voiceEmptyState">
+                <span>暂无成员开启语音，加入房间后点击「加入连麦」与选手实时开黑通话</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Question Display Board -->
+          <div class="question-board" id="questionBoard">
+            <div class="question-meta">
+              <span class="round-pill" id="lblRoundPill">等待开启</span>
+              <span class="category-pill" id="lblCategoryPill">计算机网络综合</span>
+              <span class="timer-countdown" id="lblTimerCount">待机中</span>
+            </div>
+            
+            <h3 class="question-text" id="lblQuestionText">
+              请房主点击「发起抢答竞赛」，题目将在所有房间成员端同步揭晓。
+            </h3>
+
+            <!-- Circular Progress & Giant BUZZ Button -->
+            <div class="buzz-action-zone">
+              <div class="timer-ring-container">
+                <svg class="timer-svg" width="90" height="90" viewBox="0 0 100 100">
+                  <circle class="timer-bg-circle" cx="50" cy="50" r="42"></circle>
+                  <circle class="timer-progress-circle" id="timerProgressCircle" cx="50" cy="50" r="42"></circle>
+                </svg>
+                <div class="timer-inner-text" id="timerInnerVal" style="font-size: 15px;">待机</div>
+              </div>
+
+              <div class="buzz-btn-wrapper">
+                <button class="btn-giant-buzz" id="btnGiantBuzz" disabled>
+                  <span class="buzz-icon">⚡</span>
+                  <span class="buzz-label">立即抢答 (BUZZ)</span>
+                  <span class="buzz-sub" id="buzzSubText">等待题目公布</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Buzz Lock Status Banner -->
+            <div class="buzz-lock-banner" id="buzzLockBanner">
+              <span class="lock-icon">🔒</span>
+              <span class="lock-text" id="buzzLockText">抢答未开启</span>
+            </div>
+
+            <!-- Answer Options (4 Cards) -->
+            <div class="options-grid" id="optionsGrid">
+              <button class="option-btn" data-opt="A" disabled>
+                <span class="opt-letter">A</span>
+                <span class="opt-text" id="optTextA">选项 A</span>
+              </button>
+              <button class="option-btn" data-opt="B" disabled>
+                <span class="opt-letter">B</span>
+                <span class="opt-text" id="optTextB">选项 B</span>
+              </button>
+              <button class="option-btn" data-opt="C" disabled>
+                <span class="opt-letter">C</span>
+                <span class="opt-text" id="optTextC">选项 C</span>
+              </button>
+              <button class="option-btn" data-opt="D" disabled>
+                <span class="opt-letter">D</span>
+                <span class="opt-text" id="optTextD">选项 D</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- WeChat Grade Dual-Column Communication Portal -->
+        <div class="wechat-portal" id="wechatPortal">
+          <!-- Left: WeChat Sessions & Contacts Column -->
+          <div class="wechat-sidebar" id="wechatSidebar">
+            <div class="wechat-search-bar">
+              <span class="search-icon">🔍</span>
+              <input type="text" id="wechatSearchInput" placeholder="搜索会话 / 在线好友...">
+            </div>
+            
+            <div class="wechat-session-list" id="wechatSessionList">
+              <!-- 1. World Channel Session (Always Available) -->
+              <div class="session-item active" data-conv-type="world" id="sessionItemWorld">
+                <div class="session-avatar world-avatar">🌐</div>
+                <div class="session-info">
+                  <div class="session-top">
+                    <span class="session-name">世界频道 (全服广播)</span>
+                    <span class="session-time" id="worldLastTime">刚刚</span>
+                  </div>
+                  <div class="session-bottom">
+                    <span class="session-preview" id="worldLastMsg">欢迎来到全服世界大厅</span>
+                    <span class="session-badge" id="worldUnreadBadge" style="display:none;">0</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Room / Group Chat Session -->
+              <div class="session-item" data-conv-type="room" id="sessionItemRoom">
+                <div class="session-avatar group-avatar">👥</div>
+                <div class="session-info">
+                  <div class="session-top">
+                    <span class="session-name" id="roomSessionTitle">房间群聊</span>
+                    <span class="session-time" id="roomLastTime">--</span>
+                  </div>
+                  <div class="session-bottom">
+                    <span class="session-preview" id="roomLastMsg">加入房间后可在此进行多人群聊</span>
+                    <span class="session-badge" id="roomUnreadBadge" style="display:none;">0</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Section Divider -->
+              <div class="session-section-title">
+                <span>在线私聊联系人</span>
+                <span class="badge" id="wechatOnlineCount">0</span>
+              </div>
+
+              <!-- Dynamic Private Contacts List -->
+              <div class="wechat-contacts-list" id="wechatContactsList">
+                <div class="empty-contacts">暂无其他在线好友</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: WeChat Active Chat Area -->
+          <div class="wechat-main">
+            <!-- Header -->
+            <div class="wechat-header">
+              <div class="wechat-header-info">
+                <div class="wechat-header-avatar" id="activeChatAvatar">🌐</div>
+                <div class="wechat-header-titles">
+                  <div class="title-with-typing">
+                    <h3 id="activeChatTitle">世界频道 (全服广播)</h3>
+                    <!-- WeChat Typing Indicator -->
+                    <div class="typing-indicator" id="typingIndicator" style="display:none;">
+                      <span class="typing-dot"></span>
+                      <span class="typing-dot"></span>
+                      <span class="typing-dot"></span>
+                      <span class="typing-text">对方正在输入...</span>
+                    </div>
+                  </div>
+                  <p id="activeChatSubtitle">全服成员畅聊 | 实时在线广播</p>
+                </div>
+              </div>
+              <div class="wechat-header-actions">
+                <!-- Legacy Tab triggers kept hidden for full compatibility -->
+                <div style="display:none;">
+                  <button class="chat-tab active" data-tab="room" id="tabRoom">房间</button>
+                  <button class="chat-tab" data-tab="whisper" id="tabWhisper">私聊</button>
+                  <button class="chat-tab" data-tab="system" id="tabSystem">系统</button>
+                  <div class="whisper-target-pill" id="whisperTargetPill">
+                    <input type="text" id="inputWhisperTo">
+                  </div>
+                </div>
+                <button class="btn-xs btn-accent" id="btnQuickModPanel" title="快捷管理与全服广播 (无需打开中控)">⚡ 快捷管理</button>
+                <button class="btn-xs btn-outline" id="btnClearChat" title="清空当前消息窗口">🧹 清屏</button>
+              </div>
+            </div>
+
+            <!-- Message Canvas -->
+            <div class="chat-scroll wechat-scroll" id="chatScroll">
+              <!-- Rendered messages -->
+            </div>
+
+            <!-- Floating Emoji Picker -->
+            <div class="wechat-emoji-panel" id="wechatEmojiPanel" style="display:none;">
+              <div class="emoji-panel-header">
+                <span>微信经典表情</span>
+                <button class="btn-xs btn-text" id="btnCloseEmoji">&times;</button>
+              </div>
+              <div class="emoji-grid" id="emojiGrid">
+                <!-- Grid of 48+ WeChat emojis -->
+              </div>
+            </div>
+
+            <!-- Quote Reply Bar (above input) -->
+            <div class="wechat-quote-bar" id="wechatQuoteBar" style="display:none;">
+              <div class="quote-content-preview">
+                <span class="quote-tag">引用</span>
+                <span class="quote-sender" id="quoteSenderLabel">@Alice:</span>
+                <span class="quote-text" id="quoteTextLabel">引用内容...</span>
+              </div>
+              <button class="btn-xs btn-text quote-close-btn" id="btnCancelQuote">&times;</button>
+            </div>
+
+            <!-- WeChat Input Dock -->
+            <div class="wechat-dock">
+              <!-- Toolbar -->
+              <div class="wechat-toolbar">
+                <button class="tool-btn" id="btnToggleVoiceMode" title="切换语音条录制 / 键盘文本输入">🎙️ 语音</button>
+                <button class="tool-btn" id="btnSpeechToText" title="语音识别实时转文字 (Web Speech API)">🗣️ 语音转文字</button>
+                <button class="tool-btn" id="btnEmojiToggle" title="微信表情面板">😊 表情</button>
+                <label class="tool-btn" title="发送本地图片" for="imageFileInput">
+                  🖼️ 图片
+                  <input type="file" id="imageFileInput" accept="image/*" style="display:none;">
+                </label>
+                <button class="tool-btn" id="btnSlashCmdsHelp" title="快捷斜杠指令帮助 (/mute, /kick, /bc, /admin, /help)">⌨️ 极速指令</button>
+                <span class="tool-hint">💡 支持 Ctrl+V 粘贴截图 / 键入 /help 极速管制</span>
+              </div>
+
+              <!-- Input Area -->
+              <div class="wechat-input-row">
+                <!-- Text input -->
+                <div class="input-text-container" id="inputTextContainer">
+                  <textarea id="chatInput" placeholder="输入发言或指令 (/mute, /kick, /bc, /admin, /help)，Enter 发送..." rows="1"></textarea>
+                </div>
+                <!-- Hold to speak voice bar -->
+                <div class="input-voice-container" id="inputVoiceContainer" style="display:none;">
+                  <button class="btn-hold-to-talk" id="btnHoldToTalk">按住 说话 (或点击开始录音)</button>
+                </div>
+
+                <!-- Send button -->
+                <button class="btn btn-wechat-send" id="btnSendChat">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                  </svg>
+                  <span>发送</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 3. RIGHT COLUMN: Leaderboard & Replay ================= -->
+      <aside class="panel right-panel glass-card">
+        <!-- Live Leaderboard -->
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+              <path d="M4 22h16"></path>
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+            </svg>
+            <span>实时天梯积分榜</span>
+          </div>
+        </div>
+
+        <div class="leaderboard-container" id="leaderboardContainer">
+          <div class="empty-state">
+            <span>开启抢答后实时更新积分排行</span>
+          </div>
+        </div>
+
+        <!-- Match Replay Inspector -->
+        <div class="section-divider"></div>
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="10 8 16 12 10 16 10 8"></polygon>
+            </svg>
+            <span>历史对局复盘 (Replay)</span>
+          </div>
+          <button class="btn btn-sm btn-outline" id="btnFetchReplay" title="获取回放日志">拉取</button>
+        </div>
+
+        <div class="replay-container" id="replayContainer">
+          <div class="empty-state">
+            <span>暂无对局历史，完成一轮题目后点击拉取复盘</span>
+          </div>
+        </div>
+
+        <!-- Diagnostics & System Spec -->
+        <div class="section-divider"></div>
+        <div class="panel-subtitle">
+          <span>📡 协议成帧与网络诊断</span>
+        </div>
+        <div class="diag-card">
+          <div class="diag-row">
+            <span class="diag-label">TCP Framing:</span>
+            <span class="diag-val cyan-text">4-Byte Big-Endian</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-label">Idempotency:</span>
+            <span class="diag-val emerald-text">request_id LRU/TTL</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-label">Backpressure:</span>
+            <span class="diag-val amber-text">Bounded Queue (100)</span>
+          </div>
+          <div class="diag-row">
+            <span class="diag-label">Grace Period:</span>
+            <span class="diag-val purple-text">60s Resume Cache</span>
+          </div>
+        </div>
+      </aside>
+
+    </main>
+
+    <!-- ================= 4. APP FOOTER ================= -->
+    <footer class="app-footer glass-card">
+      <div class="footer-left">
+        <div class="footer-logo">⚡ ArenaX P4</div>
+        <div class="footer-tagline">全功能分布式多人知识抢答与微信级即时通信系统</div>
+      </div>
+      <div class="footer-center">
+        <div class="footer-pills">
+          <span class="footer-badge">RFC 6455 WebSocket / TCP 网桥</span>
+          <span class="footer-badge">DFA Trie 敏感词审查</span>
+          <span class="footer-badge">原子并发锁仲裁</span>
+          <span class="footer-badge">断线 60s 离线会话恢复</span>
+        </div>
+      </div>
+      <div class="footer-right">
+        <div class="footer-copy">© 2026 ArenaX Project 4. All rights reserved.</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ================= Modals ================= -->
+  
+  <!-- Create Room Modal -->
+  <div class="modal-backdrop" id="modalCreateRoom">
+    <div class="modal-content glass-card">
+      <div class="modal-header">
+        <h3>创建专属对局房间</h3>
+        <button class="btn-close" id="btnCloseCreateRoom">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>房间名称</label>
+          <input type="text" id="inputNewRoomName" class="form-input" placeholder="例如: 计网抢答先锋擂台" value="极客竞答擂台">
+        </div>
+        <div class="form-group">
+          <label>自定义房间号 (双方输入此号直接进入)</label>
+          <input type="text" id="inputNewRoomId" class="form-input" placeholder="例如: 666, 8888 (留空则自动分配)" maxlength="16">
+          <small class="text-xs text-muted" style="color: var(--text-muted); display: block; margin-top: 4px;">好友在大厅输入相同的房间号即可直接进入此对决擂台</small>
+        </div>
+        <div class="form-group">
+          <label>最大玩家人数</label>
+          <select id="selectMaxPlayers" class="form-select">
+            <option value="4">4 人轻量赛</option>
+            <option value="8" selected>8 人标准赛</option>
+            <option value="16">16 人群雄争霸</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>初始身份</label>
+          <div class="radio-pill-group">
+            <label class="radio-pill">
+              <input type="radio" name="createRole" value="player" checked>
+              <span>🎮 参赛选手</span>
+            </label>
+            <label class="radio-pill">
+              <input type="radio" name="createRole" value="spectator">
+              <span>👁️ 裁判/观战</span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelCreateRoom">取消</button>
+        <button class="btn btn-primary" id="btnSubmitCreateRoom">立即创建并进入</button>
+      </div>
+    </div>
+  </div>
+
+<!-- WeChat Image Lightbox Modal -->
+  <div class="modal-backdrop" id="modalImageLightbox">
+    <div class="lightbox-content">
+      <button class="lightbox-close" id="btnCloseLightbox">&times;</button>
+      <img src="" id="lightboxImg" alt="大图预览">
+    </div>
+  </div>
+
+  <!-- WeChat Voice Recording Floating Overlay -->
+  <div class="voice-recording-overlay" id="voiceRecordingOverlay" style="display:none;">
+    <div class="recording-card">
+      <div class="recording-icon-mic">🎙️</div>
+      <div class="recording-mic-wave">
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+      </div>
+      <div class="recording-time" id="recordingTimeDisplay">00:00</div>
+      <div class="recording-tip" id="recordingTip">正在录音... 松开或点击停止发送</div>
+      <div class="recording-actions">
+        <button class="btn btn-xs btn-outline-danger" id="btnCancelRecording">取消录制</button>
+        <button class="btn btn-xs btn-success" id="btnFinishRecording">完成发送</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= In-Situ User Action Context Menu ================= -->
+  <div class="user-context-menu glass-card" id="userContextMenu" style="display:none;">
+    <div class="ctx-header">
+      <span class="ctx-avatar" id="ctxAvatar">👤</span>
+      <div class="ctx-user-info">
+        <strong id="ctxUsername">用户名</strong>
+        <span class="badge badge-xs" id="ctxRole">选手</span>
+      </div>
+      <button class="ctx-close-btn" id="btnCloseContextMenu">&times;</button>
+    </div>
+    <div class="ctx-body">
+      <div class="ctx-section-label">互动交流</div>
+      <button class="ctx-item text-cyan" id="ctxActionProfile">👤 查看主页</button>
+      <button class="ctx-item text-amber" id="ctxActionAddFriend">➕ 加为好友</button>
+      <button class="ctx-item" id="ctxActionWhisper">💬 微信私聊</button>
+      <button class="ctx-item" id="ctxActionMention">📢 @ 提及TA</button>
+      <button class="ctx-item" id="ctxActionCopy">📋 复制昵称</button>
+
+      <div class="ctx-section-label">快捷管制 (无需进入中控)</div>
+      <div class="ctx-mute-group">
+        <button class="ctx-mute-btn" data-sec="60" title="禁言 1 分钟">1分钟</button>
+        <button class="ctx-mute-btn" data-sec="300" title="禁言 5 分钟">5分钟</button>
+        <button class="ctx-mute-btn" data-sec="1800" title="禁言 30 分钟">30分钟</button>
+        <button class="ctx-mute-btn btn-unmute" data-sec="-1" title="立即解禁">解禁</button>
+      </div>
+      <button class="ctx-item ctx-danger" id="ctxActionKick" style="display:none;">👢 移出当前房间</button>
+    </div>
+  </div>
+
+  <!-- ================= Quick Admin Popover (极速管理悬浮窗) ================= -->
+  <div class="quick-admin-popover glass-card" id="quickAdminPopover" style="display:none;">
+    <div class="qadmin-header">
+      <div class="qadmin-title">
+        <span class="qadmin-icon">⚡</span>
+        <strong>极速管理操作</strong>
+        <span class="badge badge-xs badge-outline" id="qadminAuthBadge">普通模式</span>
+      </div>
+      <button class="ctx-close-btn" id="btnCloseQuickAdmin">&times;</button>
+    </div>
+    <div class="qadmin-body">
+      <!-- 极速全服广播 -->
+      <div class="qadmin-section">
+        <div class="qadmin-section-header">
+          <span>📢 极速全服广播 (无需中控)</span>
+        </div>
+        <div class="qadmin-input-group">
+          <input type="text" id="qadminBroadcastInput" class="form-input form-input-sm" placeholder="输入全服广播内容...">
+          <button class="btn btn-xs btn-accent" id="btnQadminSendBroadcast">🚀 广播</button>
+        </div>
+      </div>
+
+      <!-- 快速禁言 -->
+      <div class="qadmin-section">
+        <div class="qadmin-section-header">
+          <span>🔇 用户快捷禁言</span>
+        </div>
+        <div class="qadmin-input-group">
+          <input type="text" id="qadminMuteUser" class="form-input form-input-sm" placeholder="目标用户名">
+          <select id="qadminMuteDuration" class="form-select form-select-sm" style="max-width: 95px;">
+            <option value="60">1 分钟</option>
+            <option value="300" selected>5 分钟</option>
+            <option value="1800">30 分钟</option>
+            <option value="86400">24 小时</option>
+          </select>
+          <button class="btn btn-xs btn-outline-danger" id="btnQadminExecuteMute">禁言</button>
+          <button class="btn btn-xs btn-outline" id="btnQadminExecuteUnmute">解禁</button>
+        </div>
+      </div>
+
+      <!-- 当前房间干预 -->
+      <div class="qadmin-section" id="qadminRoomSection">
+        <div class="qadmin-section-header">
+          <span>🏛️ 房间快捷干预</span>
+          <span class="text-xs text-cyan" id="qadminCurrentRoomLbl">大厅</span>
+        </div>
+        <div class="qadmin-room-actions">
+          <button class="btn btn-xs btn-outline-danger" id="btnQadminDisbandRoom" disabled>🚪 强制解散当前房间</button>
+        </div>
+      </div>
+
+      <!-- 快捷指令与管理员鉴权 -->
+      <div class="qadmin-footer">
+        <span class="text-xs text-muted">💡 聊天框输入 <code>/help</code> 可查阅全套斜杠快捷指令</span>
+        <button class="btn-xs btn-text text-cyan" id="btnQuickAuthToggle">🔑 管理特权激活</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Quick Admin Authentication Prompt Modal ================= -->
+  <div class="modal-backdrop" id="modalQuickAuth" style="display:none; z-index: 99999;">
+    <div class="modal-content glass-card" style="max-width: 380px; border: 1px solid rgba(99, 102, 241, 0.4); box-shadow: 0 0 35px rgba(99, 102, 241, 0.3);">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size: 20px;">🛡️</span>
+          <h4 style="margin:0; font-size:16px;">管理员权限验证</h4>
+        </div>
+        <button class="modal-close-btn" id="btnCloseQuickAuth">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px;">
+        <p class="text-xs text-muted mb-2" id="quickAuthPromptText">此快捷操作需要管理员凭证，请输入管理口令：</p>
+        <input type="password" id="inputQuickAuthPassword" class="form-input mb-2" placeholder="输入管理口令..." style="letter-spacing: 2px;">
+        <div id="quickAuthAlert" class="text-xs text-danger mb-2" style="display:none;"></div>
+      </div>
+      <div class="modal-footer" style="padding: 10px 20px; display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn btn-xs btn-outline" id="btnCancelQuickAuth">取消</button>
+        <button class="btn btn-xs btn-primary" id="btnSubmitQuickAuth">⚡ 验证并执行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Admin Control & Moderation Modal ================= -->
+  <div class="modal-backdrop" id="modalAdminPanel" style="display:none;">
+    <div class="modal-content modal-xl glass-card admin-modal-card">
+      <div class="modal-header admin-modal-header">
+        <div class="admin-title-box">
+          <span class="admin-badge-icon">🛡️</span>
+          <div>
+            <h3>ArenaX 核心管理与内容安全控制台</h3>
+            <p class="text-muted">房间与频道调度 · 实时禁言治理 · 中国敏感词库管理 · DFA 内容安全审查引擎</p>
+          </div>
+        </div>
+        <div class="admin-header-actions">
+          <a href="/admin" target="_blank" class="btn btn-sm btn-accent" title="在独立窗口中打开全屏独立管理控制台">🖥️ 打开独立控制台 ↗</a>
+          <button class="btn btn-sm btn-outline" id="btnRefreshAdminData" title="刷新全部控制台数据">↻ 刷新数据</button>
+          <button class="modal-close-btn" id="btnCloseAdminPanel" title="关闭控制台">&times;</button>
+        </div>
+      </div>
+
+      <!-- Admin Navigation Tabs -->
+      <div class="admin-nav-tabs">
+        <button class="admin-tab-btn active" data-tab="adminTabRooms">
+          <span>🏛️ 房间与频道治理</span>
+        </button>
+        <button class="admin-tab-btn" data-tab="adminTabCensor">
+          <span>🛡️ 敏感词审查策略</span>
+        </button>
+        <button class="admin-tab-btn" data-tab="adminTabLexicon">
+          <span>📚 敏感词库管理</span>
+          <span class="tab-chip" id="adminWordCountChip">0</span>
+        </button>
+        <button class="admin-tab-btn" data-tab="adminTabAudit">
+          <span>📜 违规拦截审计流</span>
+          <span class="tab-chip chip-danger" id="adminViolationCountChip">0</span>
+        </button>
+      </div>
+
+      <div class="modal-body admin-modal-body">
+        
+        <!-- Tab 1: 房间与频道治理 -->
+        <div class="admin-tab-pane active" id="adminTabRooms">
+          <div class="admin-section-grid">
+            
+            <!-- Left Sub-card: 活跃房间监管列表 -->
+            <div class="admin-subcard glass-card">
+              <div class="admin-subcard-header">
+                <h4>🏛️ 活跃房间列表与强制干预</h4>
+                <span class="badge" id="adminRoomsCountBadge">0 个房间</span>
+              </div>
+              <div class="admin-table-wrapper">
+                <table class="admin-table" id="adminRoomsTable">
+                  <thead>
+                    <tr>
+                      <th>房间 ID</th>
+                      <th>房间名称</th>
+                      <th>房主</th>
+                      <th>人数</th>
+                      <th>比赛状态</th>
+                      <th>管理操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminRoomsTbody">
+                    <tr>
+                      <td colspan="6" class="text-center text-muted py-4">暂无活跃房间</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Right Sub-card: 用户禁言与处罚 -->
+            <div class="admin-subcard glass-card">
+              <div class="admin-subcard-header">
+                <h4>🔇 用户发言权限与禁言管制</h4>
+              </div>
+              <div class="admin-form-group">
+                <label>目标用户昵称</label>
+                <div class="input-with-button">
+                  <input type="text" id="adminMuteUsername" class="form-input" placeholder="输入要管制的用户名">
+                  <select id="adminMuteDuration" class="form-select form-select-sm" style="max-width: 140px;">
+                    <option value="60">禁言 1 分钟</option>
+                    <option value="300" selected>禁言 5 分钟</option>
+                    <option value="1800">禁言 30 分钟</option>
+                    <option value="86400">禁言 24 小时</option>
+                    <option value="0">永久禁言</option>
+                  </select>
+                </div>
+                <div class="btn-group-row mt-2">
+                  <button class="btn btn-sm btn-danger" id="btnAdminDoMute">🔇 实施禁言</button>
+                  <button class="btn btn-sm btn-outline-success" id="btnAdminDoUnmute">🔊 解除禁言</button>
+                </div>
+              </div>
+
+              <div class="section-divider my-3"></div>
+              
+              <!-- 当前禁言黑名单 -->
+              <h5>当前受限黑名单 (<span id="adminMutedCount">0</span>)</h5>
+              <div class="muted-users-chips" id="adminMutedList">
+                <span class="text-muted text-xs">暂无被禁言用户</span>
+              </div>
+
+              <div class="section-divider my-3"></div>
+
+              <!-- 全服公告发布器 -->
+              <h4>📢 全服系统广播通告</h4>
+              <div class="admin-form-group mt-2">
+                <div class="broadcast-channel-select mb-2">
+                  <label class="radio-pill radio-pill-sm">
+                    <input type="radio" name="adminBroadcastChannel" value="all" checked>
+                    <span>全服所有在线 (All)</span>
+                  </label>
+                  <label class="radio-pill radio-pill-sm">
+                    <input type="radio" name="adminBroadcastChannel" value="world">
+                    <span>世界大厅 (World)</span>
+                  </label>
+                  <label class="radio-pill radio-pill-sm">
+                    <input type="radio" name="adminBroadcastChannel" value="rooms">
+                    <span>所有游戏房间 (Rooms)</span>
+                  </label>
+                </div>
+                <textarea id="adminBroadcastContent" class="form-textarea" rows="2" placeholder="输入系统公告内容，将以醒目通知向全员实时分发..."></textarea>
+                <button class="btn btn-sm btn-accent mt-2" id="btnAdminSendBroadcast">🚀 一键全服广播</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Tab 2: 敏感词审查策略与实时沙箱 -->
+        <div class="admin-tab-pane" id="adminTabCensor">
+          <div class="admin-section-grid">
+            
+            <!-- Policy Switcher -->
+            <div class="admin-subcard glass-card">
+              <div class="admin-subcard-header">
+                <h4>🛡️ 敏感词过滤拦截策略</h4>
+                <span class="badge badge-accent" id="adminCurrentModeBadge">当前模式: MASK (掩码替换)</span>
+              </div>
+              <p class="text-muted text-sm">选择聊天室与频道中检测到中国敏感词时的系统处置行为：</p>
+              
+              <div class="censor-policy-cards">
+                <div class="policy-card selected" data-mode="mask" id="policyCardMask">
+                  <div class="policy-radio"></div>
+                  <div class="policy-body">
+                    <div class="policy-title">
+                      <span>🟡 掩码替换 (MASK)</span>
+                      <span class="badge badge-sm">默认推荐</span>
+                    </div>
+                    <p>自动将敏感词 (包括加空格、特殊符号等混淆词) 转换为星号 (***)，保留原句语境，保证正常聊天顺畅进行。</p>
+                  </div>
+                </div>
+
+                <div class="policy-card" data-mode="block" id="policyCardBlock">
+                  <div class="policy-radio"></div>
+                  <div class="policy-body">
+                    <div class="policy-title">
+                      <span>🔴 直接阻断 (BLOCK)</span>
+                      <span class="badge badge-danger badge-sm">最严格</span>
+                    </div>
+                    <p>若发言含有涉政、暴恐、黄赌毒等违规敏感词，直接阻断发送并向发送方提示违规原因，杜绝违禁内容外显。</p>
+                  </div>
+                </div>
+
+                <div class="policy-card" data-mode="audit" id="policyCardAudit">
+                  <div class="policy-radio"></div>
+                  <div class="policy-body">
+                    <div class="policy-title">
+                      <span>🔵 仅审计记录 (AUDIT)</span>
+                      <span class="badge badge-outline badge-sm">灰度观察</span>
+                    </div>
+                    <p>消息全量放行不作任何修改，但后台静默捕获违规行为，全量记录入违规审计流，便于后台追溯审查。</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Engine Metrics -->
+              <div class="section-divider my-3"></div>
+              <h5>DFA 审查引擎实时运行指标</h5>
+              <div class="censor-metrics-row">
+                <div class="censor-metric-item">
+                  <span class="censor-metric-num" id="censorTotalChecked">0</span>
+                  <span class="censor-metric-lbl">总检测发言数</span>
+                </div>
+                <div class="censor-metric-item">
+                  <span class="censor-metric-num text-danger" id="censorViolationsDetected">0</span>
+                  <span class="censor-metric-lbl">违规命中数</span>
+                </div>
+                <div class="censor-metric-item">
+                  <span class="censor-metric-num text-warning" id="censorMaskedCount">0</span>
+                  <span class="censor-metric-lbl">掩码脱敏数</span>
+                </div>
+                <div class="censor-metric-item">
+                  <span class="censor-metric-num text-rose" id="censorBlockedCount">0</span>
+                  <span class="censor-metric-lbl">阻断拦截数</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Real-time Diagnostic Sandbox -->
+            <div class="admin-subcard glass-card">
+              <div class="admin-subcard-header">
+                <h4>⚡ 敏感词实时诊断沙箱 (Interactive Sandbox)</h4>
+              </div>
+              <p class="text-muted text-sm">在此输入测试语句（支持测试如 "色*情"、"办_假_证"、"代开发票" 等防混淆绕过变体）：</p>
+              
+              <div class="sandbox-box">
+                <textarea id="adminSandboxInput" class="form-textarea" rows="3" placeholder="例如：加.微.信 办_假_证，这里有色*情 视频，代  开  发  票 稳赚不赔！">加.微.信 办_假_证，这里有色*情 视频，代  开  发  票 稳赚不赔！</textarea>
+                <div class="sandbox-actions mt-2">
+                  <button class="btn btn-sm btn-primary" id="btnAdminRunSandbox">⚡ 立即执行 DFA 诊断</button>
+                  <button class="btn btn-sm btn-outline" id="btnAdminClearSandbox">清空</button>
+                </div>
+              </div>
+
+              <div class="sandbox-result mt-3" id="sandboxResultBox" style="display:none;">
+                <h5>诊断分析报告</h5>
+                <div class="sandbox-report-grid">
+                  <div class="report-item">
+                    <span class="lbl">命中敏感词:</span>
+                    <div class="hit-words-tags" id="sandboxHitWords"></div>
+                  </div>
+                  <div class="report-item">
+                    <span class="lbl">触发合规分类:</span>
+                    <div class="hit-words-tags" id="sandboxHitCategories"></div>
+                  </div>
+                  <div class="report-item">
+                    <span class="lbl">脱敏过滤结果:</span>
+                    <div class="filtered-preview" id="sandboxFilteredText"></div>
+                  </div>
+                  <div class="report-item">
+                    <span class="lbl">DFA 匹配耗时:</span>
+                    <span class="val text-success" id="sandboxLatency">0.0 ms</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Tab 3: 敏感词库管理 -->
+        <div class="admin-tab-pane" id="adminTabLexicon">
+          <div class="lexicon-control-bar">
+            <!-- Category Filter Pills -->
+            <div class="lexicon-cats" id="lexiconCatFilters">
+              <button class="cat-pill active" data-cat="all">全部词库 (<span id="catCountAll">0</span>)</button>
+              <button class="cat-pill" data-cat="politics">涉政违规 (<span id="catCountPolitics">0</span>)</button>
+              <button class="cat-pill" data-cat="violence">暴恐血腥 (<span id="catCountViolence">0</span>)</button>
+              <button class="cat-pill" data-cat="pornography">色情低俗 (<span id="catCountPorn">0</span>)</button>
+              <button class="cat-pill" data-cat="gambling">赌博诈骗 (<span id="catCountGambling">0</span>)</button>
+              <button class="cat-pill" data-cat="abuse">辱骂诽谤 (<span id="catCountAbuse">0</span>)</button>
+              <button class="cat-pill" data-cat="advertisement">违规广告 (<span id="catCountAd">0</span>)</button>
+            </div>
+
+            <!-- Search and Add -->
+            <div class="lexicon-actions">
+              <input type="text" id="adminLexiconSearch" class="form-input form-input-sm" placeholder="🔍 检索词库词条...">
+              <div class="add-word-inline">
+                <input type="text" id="adminNewWordInput" class="form-input form-input-sm" placeholder="输入新增词条">
+                <select id="adminNewWordCat" class="form-select form-select-sm">
+                  <option value="politics">涉政违规</option>
+                  <option value="violence">暴恐血腥</option>
+                  <option value="pornography">色情低俗</option>
+                  <option value="gambling">赌博诈骗</option>
+                  <option value="abuse">辱骂诽谤</option>
+                  <option value="advertisement" selected>违规广告</option>
+                </select>
+                <button class="btn btn-sm btn-primary" id="btnAdminAddWord">+ 添加词条</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Words Chips Grid -->
+          <div class="lexicon-chips-container glass-card" id="lexiconChipsContainer">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Tab 4: 违规拦截审计流 -->
+        <div class="admin-tab-pane" id="adminTabAudit">
+          <div class="audit-stream-header">
+            <div class="audit-summary-text">
+              <span>实时拦截审计日志 (最近 1000 条记录自动归档入流)</span>
+            </div>
+            <div class="audit-filter-group">
+              <button class="btn btn-sm btn-outline" id="btnAdminRefreshAudit">↻ 刷新审计流</button>
+            </div>
+          </div>
+
+          <div class="admin-table-wrapper mt-2">
+            <table class="admin-table" id="adminAuditTable">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>发言用户</th>
+                  <th>来源频道</th>
+                  <th>命中华语敏感词</th>
+                  <th>违规分类</th>
+                  <th>处置策略</th>
+                  <th>原始违规发言</th>
+                  <th>脱敏/拦截结果</th>
+                </tr>
+              </thead>
+              <tbody id="adminAuditTbody">
+                <tr>
+                  <td colspan="8" class="text-center text-muted py-4">暂无违规拦截记录</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Discord Voice Settings Modal -->
+  <div class="modal-backdrop" id="modalVoiceSettings" style="display:none;">
+    <div class="modal-card glass-card modal-voice">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>⚙️ Discord 级语音设置与麦克风调优</span>
+        </div>
+        <button class="btn-close" id="btnCloseVoiceSettings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">🎤 麦克风实时输入音量检测 (VAD 能量计)</label>
+          <div class="voice-meter-wrap">
+            <div class="voice-meter-bar" id="voiceLiveMeter"></div>
+          </div>
+          <input type="range" id="sliderVoiceInputGain" min="0" max="200" value="100" class="form-range">
+          <div class="form-hint">当前输入增益: <span id="lblVoiceGainVal">100%</span></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">🔊 接收语音输出音量</label>
+          <input type="range" id="sliderVoiceOutputVol" min="0" max="100" value="100" class="form-range">
+          <div class="form-hint">扬声器音量: <span id="lblVoiceOutVal">100%</span></div>
+        </div>
+        <div class="voice-settings-toggles">
+          <label class="toggle-item">
+            <input type="checkbox" id="chkEchoCancellation" checked>
+            <span>回声消除 (AEC)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkNoiseSuppression" checked>
+            <span>智能降噪 (NS)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkAutoGain" checked>
+            <span>自动增益 (AGC)</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkDiscordSounds" checked>
+            <span>Discord 专属连麦提示音</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-primary" id="btnSaveVoiceSettings">保存并生效</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. 个人主页卡片弹窗 (User Profile Modal) -->
+  <div class="modal-backdrop" id="modalUserProfile" style="display:none; z-index: 10001;">
+    <div class="modal-card glass-card modal-profile-card profile-theme-neon" id="profileCardBox">
+      <!-- Profile Cover Banner -->
+      <div class="profile-banner banner-gradient-1" id="profileCardBanner">
+        <button class="btn-close profile-close-btn" id="btnCloseUserProfile">&times;</button>
+      </div>
+
+      <!-- Avatar & Main Meta -->
+      <div class="profile-avatar-row">
+        <div class="profile-avatar-wrapper" id="profileAvatarWrap">
+          <span class="profile-avatar-content" id="profileAvatarDisplay">🦊</span>
+          <span class="profile-status-indicator status-online" id="profileStatusDot" title="当前在线状态"></span>
+        </div>
+        <div class="profile-title-group">
+          <div class="profile-name-row">
+            <h3 class="profile-username" id="profileUsernameText">用户名</h3>
+            <span class="role-badge role-player" id="profileRoleBadge">选手</span>
+          </div>
+          <div class="profile-status-desc" id="profileStatusDesc">
+            <span class="status-text-dot">●</span>
+            <span id="profileStatusLabel">在线</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body profile-body">
+        <!-- Bio / Signature -->
+        <div class="profile-section">
+          <div class="profile-bio-box" id="profileBioBox">
+            <p id="profileBioText">个性签名加载中...</p>
+          </div>
+        </div>
+
+        <!-- Interest Tags -->
+        <div class="profile-section">
+          <label class="profile-sec-label">🏷️ 兴趣标签</label>
+          <div class="profile-tags-list" id="profileTagsList">
+            <!-- Dynamic tags -->
+          </div>
+        </div>
+
+        <!-- Combat & Battle Statistics -->
+        <div class="profile-section" id="profileStatsSection">
+          <label class="profile-sec-label">⚔️ 对战数据与战力指标</label>
+          <div class="profile-stats-grid" id="profileStatsGrid">
+            <div class="p-stat-box">
+              <span class="p-stat-val cyan-text" id="pStatTotal">0</span>
+              <span class="p-stat-lbl">总场次</span>
+            </div>
+            <div class="p-stat-box">
+              <span class="p-stat-val emerald-text" id="pStatWins">0</span>
+              <span class="p-stat-lbl">胜场</span>
+            </div>
+            <div class="p-stat-box">
+              <span class="p-stat-val amber-text" id="pStatRate">0.0%</span>
+              <span class="p-stat-lbl">胜率</span>
+            </div>
+            <div class="p-stat-box">
+              <span class="p-stat-val violet-text" id="pStatScore">0</span>
+              <span class="p-stat-lbl">累计战绩</span>
+            </div>
+          </div>
+          <div class="profile-private-notice" id="profileStatsPrivateTip" style="display:none;">
+            🔒 该玩家设置了对战数据不对外公开
+          </div>
+        </div>
+
+        <!-- Resident / Current Room Entrance -->
+        <div class="profile-section" id="profileRoomSection" style="display:none;">
+          <label class="profile-sec-label">🚪 常驻 / 所在对决房间</label>
+          <div class="profile-room-card" id="profileRoomCard">
+            <div class="profile-room-info">
+              <span class="p-room-tag" id="pRoomTag">擂台</span>
+              <span class="p-room-name" id="pRoomName">房间名称</span>
+            </div>
+            <button class="btn btn-xs btn-primary" id="btnProfileEnterRoom">立即前往进房 ↗</button>
+          </div>
+        </div>
+
+        <!-- Meta info (Registration date, Friend count) -->
+        <div class="profile-meta-footer">
+          <span class="p-meta-item" id="pMetaCreatedAt">📅 注册日期: --</span>
+          <span class="p-meta-item" id="pMetaFriendsCount">👥 好友数: --</span>
+        </div>
+      </div>
+
+      <!-- Action Footer -->
+      <div class="modal-footer profile-footer" id="profileActionsFooter">
+        <!-- Populated dynamically based on relationship -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 个人主页与资料自定义编辑弹窗 (Profile Edit Modal) -->
+  <div class="modal-backdrop" id="modalProfileEdit" style="display:none; z-index: 10002;">
+    <div class="modal-card glass-card modal-profile-edit">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🎨 自定义个人主页与形象资料</span>
+        </div>
+        <button class="btn-close" id="btnCloseProfileEdit">&times;</button>
+      </div>
+
+      <!-- Tab Navigation Bar (100% 视口一屏即览) -->
+      <div class="profile-edit-tabs">
+        <button type="button" class="profile-tab-btn active" data-tab="tab-profile-basic">
+          <span>👤 基础形象</span>
+        </button>
+        <button type="button" class="profile-tab-btn" data-tab="tab-profile-theme">
+          <span>🎨 视觉装扮</span>
+        </button>
+        <button type="button" class="profile-tab-btn" data-tab="tab-profile-privacy">
+          <span>🔒 隐私权限</span>
+        </button>
+      </div>
+
+      <div class="modal-body modal-profile-edit-body">
+        <!-- Tab 1: 基础形象 (昵称、头像、个性签名) -->
+        <div class="profile-tab-pane active" id="tab-profile-basic">
+          <!-- 1. Nickname Edit -->
+          <div class="form-group mb-3">
+            <label class="form-label">
+              <span>✏️ 玩家昵称 (支持中文/字母/数字，修改需排重)</span>
+            </label>
+            <input type="text" id="inputEditNickname" class="form-input" maxlength="20" placeholder="请输入新昵称">
+            <div class="form-hint">修改昵称后将同步更新房间信息与好友列表</div>
+          </div>
+
+          <!-- 2. Avatar Selection & Upload -->
+          <div class="form-group mb-3">
+            <label class="form-label">
+              <span>🦊 形象头像设置</span>
+              <span class="form-hint-inline" id="lblCurrentAvatarType">当前形象</span>
+            </label>
+            <div class="avatar-edit-row">
+              <div class="current-avatar-preview" id="editAvatarPreview">🦊</div>
+              <div class="avatar-upload-actions">
+                <input type="file" id="inputAvatarUploadFile" accept="image/jpeg,image/png,image/webp" style="display:none;">
+                <button type="button" class="btn btn-sm btn-outline-cyan" id="btnUploadAvatarTrigger">
+                  <span>📁 上传自定义图片</span>
+                </button>
+                <div class="form-hint">支持 JPG/PNG/WebP 格式，文件大小不超过 2MB</div>
+              </div>
+            </div>
+            <!-- Preset Emoji Avatar Selector -->
+            <div class="avatar-preset-grid" id="editAvatarPresetGrid">
+              <span class="avatar-opt" data-avatar="🦊">🦊</span>
+              <span class="avatar-opt" data-avatar="🤖">🤖</span>
+              <span class="avatar-opt" data-avatar="🐯">🐯</span>
+              <span class="avatar-opt" data-avatar="🚀">🚀</span>
+              <span class="avatar-opt" data-avatar="🧙">🧙</span>
+              <span class="avatar-opt" data-avatar="👾">👾</span>
+              <span class="avatar-opt" data-avatar="🐼">🐼</span>
+              <span class="avatar-opt" data-avatar="🦁">🦁</span>
+              <span class="avatar-opt" data-avatar="🐱">🐱</span>
+              <span class="avatar-opt" data-avatar="🦄">🦄</span>
+              <span class="avatar-opt" data-avatar="⚡">⚡</span>
+              <span class="avatar-opt" data-avatar="👑">👑</span>
+              <span class="avatar-opt" data-avatar="🎮">🎮</span>
+              <span class="avatar-opt" data-avatar="🎯">🎯</span>
+              <span class="avatar-opt" data-avatar="🌟">🌟</span>
+              <span class="avatar-opt" data-avatar="💎">💎</span>
+            </div>
+          </div>
+
+          <!-- 3. Bio / Signature -->
+          <div class="form-group">
+            <label class="form-label">
+              <span>💬 个性签名</span>
+              <span class="form-hint-inline" id="lblBioCharCount">0/100</span>
+            </label>
+            <textarea id="inputEditBio" class="form-textarea" maxlength="100" rows="2" placeholder="写一句让全服玩家印象深刻的个性宣言吧~"></textarea>
+          </div>
+        </div>
+
+        <!-- Tab 2: 视觉装扮 (标签、主题配色、封面横幅) -->
+        <div class="profile-tab-pane" id="tab-profile-theme" style="display:none;">
+          <!-- 4. Tags Multi-select -->
+          <div class="form-group mb-3">
+            <label class="form-label">
+              <span>🏷️ 兴趣标签 (点击多选，最多 8 项)</span>
+            </label>
+            <div class="tags-selector-wrap" id="editTagsSelectorWrap">
+              <!-- Dynamic pills from preset pool -->
+            </div>
+          </div>
+
+          <!-- 5. Theme Color Selection (5 Themes) -->
+          <div class="form-group mb-3">
+            <label class="form-label">
+              <span>🎨 主页主题色 (预设 5 套专业视觉风格)</span>
+            </label>
+            <div class="theme-selector-grid" id="editThemeSelectorGrid">
+              <div class="theme-card selected" data-theme="neon">
+                <span class="theme-dot neon-dot"></span>
+                <span class="theme-title">赛博霓虹</span>
+              </div>
+              <div class="theme-card" data-theme="aurora">
+                <span class="theme-dot aurora-dot"></span>
+                <span class="theme-title">极光炫彩</span>
+              </div>
+              <div class="theme-card" data-theme="cyber">
+                <span class="theme-dot cyber-dot"></span>
+                <span class="theme-title">赛博蓝调</span>
+              </div>
+              <div class="theme-card" data-theme="gold">
+                <span class="theme-dot gold-dot"></span>
+                <span class="theme-title">尊贵黑金</span>
+              </div>
+              <div class="theme-card" data-theme="dark">
+                <span class="theme-dot dark-dot"></span>
+                <span class="theme-title">深邃暗夜</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. Banner Cover Selection -->
+          <div class="form-group">
+            <label class="form-label">
+              <span>🖼️ 封面图横幅 (预设精选图库)</span>
+            </label>
+            <div class="banner-selector-grid" id="editBannerSelectorGrid">
+              <div class="banner-preview-item banner-card banner-gradient-1 selected" data-banner="gradient-1"><span>幻夜星云</span></div>
+              <div class="banner-preview-item banner-card banner-gradient-2" data-banner="gradient-2"><span>极光幻彩</span></div>
+              <div class="banner-preview-item banner-card banner-gradient-3" data-banner="gradient-3"><span>炽热烈焰</span></div>
+              <div class="banner-preview-item banner-card banner-gradient-4" data-banner="gradient-4"><span>电竞青蓝</span></div>
+              <div class="banner-preview-item banner-card banner-gradient-5" data-banner="gradient-5"><span>曜金荣耀</span></div>
+              <div class="banner-preview-item banner-card banner-gradient-6" data-banner="gradient-6"><span>深邃深渊</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: 隐私权限 (可见范围、公开好友、公开战绩、陌生人私信) -->
+        <div class="profile-tab-pane" id="tab-profile-privacy" style="display:none;">
+          <div class="form-group">
+            <label class="form-label">
+              <span>🔒 隐私与防打扰设置</span>
+            </label>
+            <div class="privacy-settings-box">
+              <div class="privacy-item-row">
+                <div class="privacy-info">
+                  <span class="privacy-title">个人主页可见范围</span>
+                  <span class="privacy-desc">选择谁可以查看您的完整个人主页</span>
+                </div>
+                <select id="selectProfileScope" class="form-select form-select-sm">
+                  <option value="public" selected>公开 (所有人可见)</option>
+                  <option value="friends">仅好友可见</option>
+                </select>
+              </div>
+              <div class="privacy-item-row">
+                <div class="privacy-info">
+                  <span class="privacy-title">公开我的好友列表</span>
+                  <span class="privacy-desc">在个人主页展示公开的好友数量</span>
+                </div>
+                <label class="switch-control">
+                  <input type="checkbox" id="chkShowFriends" checked>
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="privacy-item-row">
+                <div class="privacy-info">
+                  <span class="privacy-title">公开我的对战数据</span>
+                  <span class="privacy-desc">在主页展示总场次、胜场与胜率指标</span>
+                </div>
+                <label class="switch-control">
+                  <input type="checkbox" id="chkShowStats" checked>
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="privacy-item-row">
+                <div class="privacy-info">
+                  <span class="privacy-title">允许陌生人私聊</span>
+                  <span class="privacy-desc">关闭后仅接收互为好友的玩家私信</span>
+                </div>
+                <label class="switch-control">
+                  <input type="checkbox" id="chkAllowStrangerWhisper" checked>
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnCancelEditProfile">取消</button>
+        <button type="button" class="btn btn-primary" id="btnSaveProfile">保存个性化配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 好友社交中心弹窗 (Friends Management Modal) -->
+  <div class="modal-backdrop" id="modalFriends" style="display:none; z-index: 10002;">
+    <div class="modal-card glass-card modal-friends-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>👥 好友社交中心</span>
+        </div>
+        <button class="btn-close" id="btnCloseFriends">&times;</button>
+      </div>
+
+      <!-- Segmented Tabs -->
+      <div class="friends-nav-tabs">
+        <button type="button" class="f-tab-btn active" data-tab="list" id="tabBtnFriendsList">
+          <span>好友列表</span>
+          <span class="f-tab-badge" id="badgeFriendsCount">0</span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab="requests" id="tabBtnFriendRequests">
+          <span>待处理申请</span>
+          <span class="f-tab-badge amber-badge" id="badgeRequestsCount" style="display:none;">0</span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab="blacklist" id="tabBtnBlacklist">
+          <span>黑名单</span>
+          <span class="f-tab-badge" id="badgeBlacklistCount">0</span>
+        </button>
+        <button type="button" class="f-tab-btn" data-tab="add" id="tabBtnAddFriend">
+          <span>🔍 搜索添加</span>
+        </button>
+      </div>
+
+      <div class="modal-body friends-body">
+        <!-- TAB 1: 好友列表 -->
+        <div class="f-tab-pane active" id="paneFriendsList">
+          <div class="f-search-bar">
+            <input type="text" id="inputFilterFriends" class="form-input form-input-sm" placeholder="🔍 搜索好友昵称或备注名...">
+            <button class="btn btn-xs btn-outline" id="btnRefreshFriendsList" title="刷新好友在线状态">🔄 刷新</button>
+          </div>
+          <div class="friends-list-wrap" id="friendsListWrap">
+            <div class="empty-state">
+              <span>暂无好友，点击「搜索添加」结交竞技伙伴吧！</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: 待处理申请 -->
+        <div class="f-tab-pane" id="paneFriendRequests" style="display:none;">
+          <div class="requests-list-wrap" id="requestsListWrap">
+            <div class="empty-state">
+              <span>暂无待处理的好友申请</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: 黑名单 -->
+        <div class="f-tab-pane" id="paneBlacklist" style="display:none;">
+          <div class="blacklist-wrap" id="blacklistWrap">
+            <div class="empty-state">
+              <span>黑名单为空</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: 搜索添加 -->
+        <div class="f-tab-pane" id="paneAddFriend" style="display:none;">
+          <div class="add-friend-search-box">
+            <input type="text" id="inputSearchTargetUser" class="form-input" placeholder="输入玩家完整昵称或账号 ID...">
+            <button class="btn btn-primary" id="btnDoSearchUser">搜索</button>
+          </div>
+          <div class="search-user-result-box" id="searchUserResultBox">
+            <div class="empty-state text-muted">
+              <span>输入玩家账号进行精准查找并添加好友</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 房间内邀请在线好友弹窗 (Room Invite Friends Modal) -->
+  <div class="modal-backdrop" id="modalRoomInvite" style="display:none; z-index: 10003;">
+    <div class="modal-card glass-card modal-room-invite">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🚪 邀请好友加入房间</span>
+        </div>
+        <button class="btn-close" id="btnCloseRoomInvite">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-sm text-muted mb-2">选择在线的好友一键推送进房邀请：</p>
+        <div class="room-invite-list" id="roomInviteList">
+          <!-- Dynamically populated online friends -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 收到进房邀请实时弹窗 (Room Invite Received Modal) -->
+  <div class="modal-backdrop" id="modalInviteNotice" style="display:none; z-index: 10004;">
+    <div class="modal-card glass-card modal-invite-notice">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📨 对战房间邀请</span>
+        </div>
+      </div>
+      <div class="modal-body text-center">
+        <div style="font-size: 40px; margin-bottom: 8px;">🎮</div>
+        <h4 id="lblInviteSenderText" style="font-size: 1.15rem; font-weight: 700; margin-bottom: 6px; color: #f1f5f9;">好友邀请您进入房间</h4>
+        <p class="text-muted text-sm" id="lblInviteRoomInfo">房间名称: 对决擂台 #101</p>
+      </div>
+      <div class="modal-footer" style="justify-content: center; gap: 14px;">
+        <button class="btn btn-outline" id="btnDeclineInvite">忽略</button>
+        <button class="btn btn-success" id="btnAcceptInvite">立即进入房间</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 顶部通知中心弹窗 (Notification Center Modal) -->
+  <div class="modal-backdrop" id="modalNotificationCenter" style="display:none; z-index: 10003;">
+    <div class="modal-card glass-card modal-notif-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🔔 消息通知中心</span>
+        </div>
+        <button class="btn-close" id="btnCloseNotifCenter">&times;</button>
+      </div>
+      <div class="modal-body notif-body">
+        <div class="notif-actions-bar">
+          <span class="text-xs text-muted" id="lblNotifSummary">未读通知聚合</span>
+          <button class="btn btn-xs btn-outline" id="btnMarkAllNotifsRead">全部标为已读</button>
+        </div>
+        <div class="notif-items-list" id="notifItemsList">
+          <div class="empty-state">
+            <span>暂无新通知</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. 加好友验证消息输入弹窗 -->
+  <div class="modal-backdrop" id="modalAddFriendPrompt" style="display:none; z-index: 10005;">
+    <div class="modal-card glass-card modal-prompt-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>+ 添加好友申请</span>
+        </div>
+        <button class="btn-close" id="btnCloseAddFriendPrompt">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-sm mb-2">向 <strong id="lblTargetAddFriendName" class="cyan-text">--</strong> 发送好友申请：</p>
+        <input type="text" id="inputFriendVerifyMsg" class="form-input" maxlength="50" value="交个朋友，一起开黑答题吧！" placeholder="输入一句验证消息...">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelAddFriendPrompt">取消</button>
+        <button class="btn btn-primary" id="btnConfirmSendFriendReq">发送申请</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. 设置好友备注弹窗 -->
+  <div class="modal-backdrop" id="modalRemarkPrompt" style="display:none; z-index: 10005;">
+    <div class="modal-card glass-card modal-prompt-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📝 修改好友备注名</span>
+        </div>
+        <button class="btn-close" id="btnCloseRemarkPrompt">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="text-sm mb-2">为好友 <strong id="lblRemarkTargetName" class="cyan-text">--</strong> 设置备注：</p>
+        <input type="text" id="inputFriendRemarkVal" class="form-input" maxlength="20" placeholder="请输入好友备注名（留空则清除备注）">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" id="btnCancelRemarkPrompt">取消</button>
+        <button class="btn btn-primary" id="btnConfirmSaveRemark">保存备注</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="app.js?v=5.0.0"></script>
+</body>
+</html>

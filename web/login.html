@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>ArenaX 对决竞技场 | 统一身份认证与登录中心</title>
+  <meta name="description" content="ArenaX 多人在线游戏大厅与竞答竞技场 - 统一身份认证、账号登录与注册中心">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><rect x='2' y='6' width='20' height='12' rx='6'/><path d='M6 12h4m-2-2v4m9-3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm3 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z' stroke='%23ffffff' stroke-width='1.5'/></svg>">
+  <link rel="stylesheet" href="fonts.css?v=3.1">
+  <link rel="stylesheet" href="style.css?v=3.3">
+  <link rel="stylesheet" href="login.css?v=3.3">
+  <!-- Cloudflare Turnstile 智能安全人机审查 API -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <!-- 若已持有有效登录身份且无明确重新认证诉求，自动进入独立竞技场 -->
+  <script>
+    (function() {
+      try {
+        var username = localStorage.getItem("arenax_username");
+        var hasLoggedIn = localStorage.getItem("arenax_has_logged_in") === "true";
+        var token = localStorage.getItem("arenax_token");
+        var params = new URLSearchParams(window.location.search);
+        var forceMode = params.get("mode");
+        // 仅当用户已经登录/已认证，且未携带明确模式参数 (?mode=login / ?mode=register) 时，自动进入竞技场
+        if (username && (hasLoggedIn || token) && forceMode !== "login" && forceMode !== "register") {
+          window.location.replace("/arena");
+        }
+      } catch(e) {}
+    })();
+  </script>
+</head>
+<body class="login-page-body">
+
+  <!-- Ambient Dynamic Glowing Orbs -->
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+  <div class="glow-orb orb-3"></div>
+  <div class="grid-mesh-bg"></div>
+
+  <!-- Top Glass Header Bar -->
+  <header class="login-header-bar">
+    <a href="/" class="login-brand" title="返回 ArenaX 游戏大厅">
+      <div class="login-logo-box">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="6" width="20" height="12" rx="3" />
+          <path d="M6 12h4m-2-2v4m7-2h.01m3 0h.01" />
+        </svg>
+      </div>
+      <div class="login-brand-text">
+        <h1>ArenaX <span>P4</span></h1>
+        <p>多人在线竞答竞技场 &amp; 微信沉浸聊天系统</p>
+      </div>
+    </a>
+
+    <div class="login-header-actions">
+      <a href="/arena" class="btn-nav-action" title="前往独立竞技场大厅">
+        <span>🎮</span>
+        <span>进入独立竞技场</span>
+      </a>
+      <a href="/admin.html" target="_blank" class="btn-nav-action accent" title="打开独立管理控制台">
+        <span>🛡️</span>
+        <span>管理后台 ↗</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Centered Auth Container -->
+  <main class="login-main-container">
+    <div class="login-card">
+      
+      <!-- Card Top Brand & Hero -->
+      <div class="login-card-header">
+        <div class="login-hero-icon">🎮</div>
+        <h2 class="login-card-title" id="pageMainHeading">ArenaX 身份认证中心</h2>
+        <p class="login-card-desc">
+          基于 PBKDF2 加盐安全加密与 Cloudflare Turnstile 智能人机防护
+        </p>
+      </div>
+
+      <!-- Quick Demo Account Fillers -->
+      <div class="quick-demo-accounts">
+        <div class="demo-pills-label">
+          <span>⚡ 快速体验 (一键填入测试账号):</span>
+          <span style="font-size: 0.68rem; opacity: 0.75;">预置免注册</span>
+        </div>
+        <div class="demo-pills-row">
+          <button type="button" class="btn-demo-pill" id="btnFillTest1" title="一键填入测试账号 test1">
+            <span>🐯</span>
+            <span>test1 (选手)</span>
+          </button>
+          <button type="button" class="btn-demo-pill" id="btnFillTestB" title="一键填入测试账号 testB2026">
+            <span>🦊</span>
+            <span>testB2026 (选手)</span>
+          </button>
+          <button type="button" class="btn-demo-pill" id="btnFillAdmin" title="一键填入系统管理员账号">
+            <span>👑</span>
+            <span>admin (管理)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Segmented Auth Mode Switcher -->
+      <div class="auth-tabs" id="authTabs">
+        <button type="button" class="auth-tab-btn active" id="tabBtnLogin" data-mode="login">
+          <span>🔑</span>
+          <span>账号登录</span>
+        </button>
+        <button type="button" class="auth-tab-btn" id="tabBtnRegister" data-mode="register">
+          <span>✨</span>
+          <span>注册新账号</span>
+        </button>
+      </div>
+
+      <!-- Dynamic Alert Banner -->
+      <div id="loginAlertBanner" class="login-alert-banner" style="display: none;"></div>
+
+      <!-- Main Interactive Form -->
+      <form id="authForm" onsubmit="return false;" novalidate>
+        
+        <!-- 1. Avatar Selector (Register Mode Only) -->
+        <div class="login-form-group" id="groupRegisterAvatar" style="display: none;">
+          <label>
+            <span>① 选择专属头像形象</span>
+            <span id="selectedAvatarPreview" style="color: #c084fc; font-size: 0.82rem; font-weight: 700;">已选: 🦊</span>
+          </label>
+          <div class="avatar-grid-clean" id="avatarSelector">
+            <span class="avatar-grid-opt selected" data-avatar="🦊">🦊</span>
+            <span class="avatar-grid-opt" data-avatar="🤖">🤖</span>
+            <span class="avatar-grid-opt" data-avatar="🐯">🐯</span>
+            <span class="avatar-grid-opt" data-avatar="🚀">🚀</span>
+            <span class="avatar-grid-opt" data-avatar="🧙">🧙</span>
+            <span class="avatar-grid-opt" data-avatar="👾">👾</span>
+            <span class="avatar-grid-opt" data-avatar="🐼">🐼</span>
+            <span class="avatar-grid-opt" data-avatar="🦁">🦁</span>
+            <span class="avatar-grid-opt" data-avatar="🐱">🐱</span>
+            <span class="avatar-grid-opt" data-avatar="🦄">🦄</span>
+            <span class="avatar-grid-opt" data-avatar="⚡">⚡</span>
+            <span class="avatar-grid-opt" data-avatar="👑">👑</span>
+            <span class="avatar-grid-opt" data-avatar="🎮">🎮</span>
+            <span class="avatar-grid-opt" data-avatar="🎯">🎯</span>
+            <span class="avatar-grid-opt" data-avatar="🌟">🌟</span>
+            <span class="avatar-grid-opt" data-avatar="💎">💎</span>
+          </div>
+        </div>
+
+        <!-- 2. Username Input -->
+        <div class="login-form-group">
+          <label for="inputUsername" id="labelUsername">玩家账号 / 昵称 (必填)</label>
+          <div class="login-input-wrap">
+            <input
+              type="text"
+              id="inputUsername"
+              class="login-form-input"
+              placeholder="请输入您的账号名称 (2-16位英中数字)"
+              maxlength="20"
+              autocomplete="username"
+              required
+            >
+            <span class="login-input-icon">👤</span>
+          </div>
+        </div>
+
+        <!-- 2.5. Email Input (Register Mode Only) -->
+        <div class="login-form-group" id="groupRegisterEmail" style="display: none;">
+          <label for="inputRegisterEmail">
+            <span>安全电子邮箱 (必填)</span>
+            <span style="color: #94a3b8; font-size: 0.75rem; font-weight: normal;">用于接收验证码</span>
+          </label>
+          <div class="login-input-wrap">
+            <input
+              type="email"
+              id="inputRegisterEmail"
+              class="login-form-input"
+              placeholder="请输入电子邮箱 (如 player@arenax.dev)"
+              maxlength="100"
+              autocomplete="email"
+            >
+            <span class="login-input-icon">📧</span>
+          </div>
+        </div>
+
+        <!-- 2.6. Email Verification Code (Register Mode Only) -->
+        <div class="login-form-group" id="groupRegisterEmailCode" style="display: none;">
+          <label for="inputRegisterEmailCode">
+            <span>邮箱安全验证码 (必填)</span>
+            <span id="lblEmailCodeTimer" style="color: #38bdf8; font-size: 0.78rem; font-weight: 600; display: none;"></span>
+          </label>
+          <div class="login-input-wrap email-code-wrap">
+            <input
+              type="text"
+              id="inputRegisterEmailCode"
+              class="login-form-input code-input"
+              placeholder="输入 6 位数字验证码"
+              maxlength="6"
+              pattern="[0-9]{6}"
+              autocomplete="one-time-code"
+            >
+            <span class="login-input-icon">🔢</span>
+            <button type="button" class="btn-send-code" id="btnSendEmailCode" title="向所填邮箱发送 6 位安全验证码">
+              <span id="btnSendCodeText">获取验证码</span>
+            </button>
+          </div>
+          <!-- Dev Code Quick Fill Hint -->
+          <div id="devCodeHintBox" class="dev-code-hint-box" style="display: none;">
+            <span>💡 调试验证码: <strong id="devCodeVal" class="dev-code-val">--</strong></span>
+            <button type="button" class="btn-dev-autofill" id="btnDevAutofill">一键填入</button>
+          </div>
+        </div>
+
+        <!-- 3. Password Input -->
+        <div class="login-form-group">
+          <label for="inputPassword" id="labelPassword">账号密码 (必填)</label>
+          <div class="login-input-wrap password-input-group">
+            <input
+              type="password"
+              id="inputPassword"
+              class="login-form-input"
+              placeholder="请输入密码 (至少 4 位字符)"
+              maxlength="64"
+              autocomplete="current-password"
+              required
+            >
+            <span class="login-input-icon">🔒</span>
+            <button type="button" class="btn-pwd-toggle-clean" id="btnTogglePassword" title="显示/隐藏密码">👁️</button>
+          </div>
+        </div>
+
+        <!-- 4. Confirm Password Input (Register Mode Only) -->
+        <div class="login-form-group" id="groupConfirmPassword" style="display: none;">
+          <label for="inputConfirmPassword">确认密码 (必填)</label>
+          <div class="login-input-wrap password-input-group">
+            <input
+              type="password"
+              id="inputConfirmPassword"
+              class="login-form-input"
+              placeholder="请再次输入密码以确认一致"
+              maxlength="64"
+              autocomplete="new-password"
+            >
+            <span class="login-input-icon">🛡️</span>
+            <button type="button" class="btn-pwd-toggle-clean" id="btnToggleConfirmPassword" title="显示/隐藏确认密码">👁️</button>
+          </div>
+        </div>
+
+        <!-- 5. Initial Role Selector (Register Mode Only) -->
+        <div class="login-form-group" id="groupRegisterRole" style="display: none;">
+          <label>入场参赛身份</label>
+          <div class="radio-pill-group" style="display: flex; gap: 10px; margin-top: 4px;">
+            <label class="radio-pill" style="flex: 1; text-align: center;">
+              <input type="radio" name="loginRole" value="player" checked>
+              <span>🎮 参赛选手</span>
+            </label>
+            <label class="radio-pill" style="flex: 1; text-align: center;">
+              <input type="radio" name="loginRole" value="spectator">
+              <span>👁️ 裁判/观战</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 6. Cloudflare Turnstile Box -->
+        <div class="turnstile-box" id="turnstileBox">
+          <div class="turnstile-header">
+            <span class="cf-badge">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="#f6821f">
+                <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/>
+              </svg>
+              Cloudflare Turnstile 智能安全审查
+            </span>
+            <span class="cf-status pending" id="turnstileStatusText">待核验</span>
+          </div>
+          <div id="cfTurnstileWidget" class="cf-widget-container"></div>
+        </div>
+
+        <!-- Submit Giant Button -->
+        <button type="submit" class="btn-login-submit" id="btnSubmitAuth">
+          <span id="btnSubmitIcon">🚀</span>
+          <span id="btnSubmitLabel">立即登录并进入竞技场</span>
+        </button>
+      </form>
+
+      <!-- Bottom Switch Links -->
+      <div class="login-bottom-links">
+        <div>
+          <span id="lblSwitchModePrompt">还没有账号？</span>
+          <a class="login-switch-action" id="btnSwitchMode">立即注册新账号</a>
+        </div>
+        <div>
+          <a href="/arena" class="link-back-arena">
+            <span>←</span>
+            <span>进入独立竞技场大厅 (/arena)</span>
+          </a>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Footer Protocol Badges -->
+  <footer class="login-footer-bar">
+    <div class="login-footer-pills">
+      <span class="footer-pill-item">⚡ RFC 6455 WebSocket / TCP 网桥</span>
+      <span class="footer-pill-item">🔒 PBKDF2 加盐安全加密</span>
+      <span class="footer-pill-item">🛡️ Cloudflare 智能人机防护</span>
+      <span class="footer-pill-item">🔄 断线 60s 离线会话恢复</span>
+    </div>
+    <div class="login-footer-copy">
+      © 2026 ArenaX Project 4. 高并发多人在线知识竞答与即时通信系统. All rights reserved.
+    </div>
+  </footer>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="login.js?v=4.2.0"></script>
+</body>
+</html>
