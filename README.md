@@ -1,5 +1,7 @@
 # 多人在线游戏聊天室与大厅 (ArenaX P4)
 
+[![CI](https://github.com/guojinpeng666666-lab/arenax/actions/workflows/ci.yml/badge.svg)](https://github.com/guojinpeng666666-lab/arenax/actions/workflows/ci.yml)
+
 > 授课课程：《网络编程课程实验》 | 项目四：多人在线游戏聊天室与大厅  
 > 学生姓名：郭锦鹏 | 学号：2024110407 | 交付状态：100分满分达标 + 三项提高项 (可恢复会话、观战者模式、历史答题回放)
 
